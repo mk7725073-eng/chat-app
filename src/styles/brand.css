@@ -1,0 +1,50 @@
+/* Design tokens: the original Puzzle Kingdom palette (docs/design/design.md). */
+
+@theme {
+  --font-game: var(--font-display), var(--font-body), sans-serif;
+
+  --color-gold: #e6c068;
+  --color-gold-2: #b8862b;
+  --color-cream: #fff8ea;
+  --color-ink: #111b21;
+  --color-muted: #667781;
+  --color-night: #140a3a;
+  --color-night-2: #22105e;
+  --color-royal: #6a35e0;
+  --color-royal-2: #4b23b5;
+  --color-wa: #25a35a;
+
+  --animate-bob: bob 2.6s ease-in-out infinite;
+  --animate-float: float 2s ease-in-out infinite;
+  --animate-fade-up: fade-up 0.4s ease both;
+  --animate-card-in: card-in 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  --animate-pop: pop 0.25s ease both;
+  --animate-shine: shine 4s infinite;
+  --animate-load: load 1.3s ease forwards;
+  --animate-glow: glow 1.4s ease-in-out infinite alternate;
+
+  @keyframes bob { 50% { transform: translateY(-7px) rotate(-6deg) scale(1.06); } }
+  @keyframes float { 50% { transform: translateY(-8px); } }
+  @keyframes fade-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes card-in { from { opacity: 0; transform: translateY(30px) scale(0.9); } to { opacity: 1; transform: none; } }
+  @keyframes pop { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: none; } }
+  @keyframes shine { 0% { transform: translateX(-60%); } 60%, 100% { transform: translateX(60%); } }
+  @keyframes load { to { width: 100%; } }
+  @keyframes glow { from { box-shadow: 0 0 0 rgb(230 192 104 / 0); } to { box-shadow: 0 0 30px rgb(230 192 104 / 0.8); } }
+}
+
+/* The few BoardUI tokens still in use (dialog, focus ring), in the night palette. */
+:root {
+  color-scheme: dark;
+  --font-sans: var(--font-body), system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-background-full: #0c0627;
+  --color-background-primary-default: #22105e;
+  --color-text-primary: #fff8ea;
+  --color-text-secondary: rgb(255 248 234 / 0.75);
+  --color-text-tertiary: rgb(255 248 234 / 0.6);
+  --color-separator-border: rgb(230 192 104 / 0.3);
+  --color-border-focus-ring: #e6c068;
+}
+
+@custom-variant landscape-short (@media (max-height: 500px) and (orientation: landscape));

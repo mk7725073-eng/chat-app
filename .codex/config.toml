@@ -1,0 +1,13 @@
+[mcp_servers.boardui]
+command = "cmd"
+args = [
+    "/c",
+    "npx",
+    "-y",
+    "boardui@0.5.13",
+    "mcp",
+]
+
+[mcp_servers.boardui.env]
+BOARDUI_TELEMETRY_DISABLED = "1"
+DO_NOT_TRACK = "1"

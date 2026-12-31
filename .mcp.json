@@ -1,0 +1,25 @@
+{
+  "mcpServers": {
+    "supabase-at-chat": {
+      "command": "cmd",
+      "args": [
+        "/c",
+        "npx",
+        "-y",
+        "@supabase/mcp-server-supabase@latest",
+        "--read-only"
+      ],
+      "env": {
+        "SUPABASE_ACCESS_TOKEN": "${SUPABASE_TOKEN_AT_CHAT}"
+      }
+    },
+    "boardui": {
+      "command": "cmd",
+      "args": ["/c", "npx", "-y", "boardui@0.5.13", "mcp"],
+      "env": {
+        "BOARDUI_TELEMETRY_DISABLED": "1",
+        "DO_NOT_TRACK": "1"
+      }
+    }
+  }
+}

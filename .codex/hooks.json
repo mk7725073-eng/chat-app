@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node 'c:\\Users\\muzxm\\Desktop\\office work code\\at-jweller\\at-chat\\.codex\\hooks\\format.mjs'"
+          }
+        ]
+      }
+    ]
+  }
+}
