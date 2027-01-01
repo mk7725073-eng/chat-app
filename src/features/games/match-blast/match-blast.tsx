@@ -37,6 +37,7 @@ export default function MatchBlast({ onFinish, restart, toast }: GameProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<BoardView>(null);
   const down = useRef<{
+    pointer: number;
     cell: Cell;
     x: number;
     y: number;
@@ -156,6 +157,8 @@ export default function MatchBlast({ onFinish, restart, toast }: GameProps) {
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    // a second finger does not take over
+    if (down.current) return;
     const b = e.currentTarget.getBoundingClientRect();
     const size = b.width / SIZE;
     const c = Math.floor((e.clientX - b.left) / size);
@@ -164,6 +167,7 @@ export default function MatchBlast({ onFinish, restart, toast }: GameProps) {
     if (!inside(r, c)) return;
     if (e.isTrusted) e.currentTarget.setPointerCapture(e.pointerId);
     down.current = {
+      pointer: e.pointerId,
       cell: [r, c],
       x: e.clientX,
       y: e.clientY,
@@ -173,7 +177,8 @@ export default function MatchBlast({ onFinish, restart, toast }: GameProps) {
   };
   const onPointerMove = (e: React.PointerEvent) => {
     const d = down.current;
-    if (!d || state.current.busy || state.current.moves <= 0) return;
+    if (!d || e.pointerId !== d.pointer) return;
+    if (state.current.busy || state.current.moves <= 0) return;
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     if (!d.moved && Math.hypot(dx, dy) < 6) return;
@@ -183,8 +188,8 @@ export default function MatchBlast({ onFinish, restart, toast }: GameProps) {
   };
   const onPointerUp = (e: React.PointerEvent) => {
     const d = down.current;
+    if (!d || e.pointerId !== d.pointer) return;
     down.current = null;
-    if (!d) return;
     const [r, c] = d.cell;
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
@@ -242,7 +247,8 @@ export default function MatchBlast({ onFinish, restart, toast }: GameProps) {
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
-          onPointerCancel={() => {
+          onPointerCancel={(e) => {
+            if (e.pointerId !== down.current?.pointer) return;
             down.current = null;
             view.current?.release();
           }}

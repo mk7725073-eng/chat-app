@@ -1,4 +1,5 @@
 import { memo, useState } from "react";
+import { useProfile } from "@/features/profile/store";
 import { cx } from "@/utils/cx";
 import { APP_NAME } from "./app-bar";
 
@@ -30,8 +31,9 @@ export function Splash({ gone }: { gone: boolean }) {
 const many = <T,>(length: number, make: (i: number) => T) =>
   Array.from({ length }, (_, i) => make(i));
 
-/** Floating bubbles and twinkling sparkles behind everything. */
+/** Floating bubbles and twinkling sparkles behind everything; none with low effects. */
 export const Background = memo(function Background() {
+  const low = useProfile().state.fx === "low";
   const [bubbles] = useState(() =>
     many(10, (id) => ({
       id,
@@ -51,6 +53,7 @@ export const Background = memo(function Background() {
       seconds: 3 + Math.random() * 3,
     })),
   );
+  if (low) return null;
   return (
     <div
       aria-hidden

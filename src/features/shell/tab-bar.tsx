@@ -1,3 +1,4 @@
+import { useProfile } from "@/features/profile/store";
 import { cx } from "@/utils/cx";
 
 export type Tab = "home" | "trophies" | "settings";
@@ -18,12 +19,14 @@ export function TabBar({
   onTab: (tab: Tab) => void;
   hidden: boolean;
 }) {
+  const low = useProfile().state.fx === "low";
   return (
     <nav
       aria-label="Main"
       inert={hidden}
       className={cx(
-        "fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-1/2 z-30 flex w-[min(420px,calc(100vw-24px))] -translate-x-1/2 gap-1 rounded-[26px] border-2 border-gold/45 bg-[rgba(20,10,60,.88)] p-1.5 shadow-[0_12px_30px_rgba(0,0,0,.5)] backdrop-blur-md transition-all duration-300 landscape-short:bottom-1.5 landscape-short:p-1",
+        "fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-1/2 z-30 flex w-[min(420px,calc(100vw-24px))] -translate-x-1/2 gap-1 rounded-[26px] border-2 border-gold/45 bg-[rgba(20,10,60,.88)] p-1.5 shadow-[0_12px_30px_rgba(0,0,0,.5)] transition-all duration-300 landscape-short:bottom-1.5 landscape-short:p-1",
+        !low && "backdrop-blur-md",
         hidden && "pointer-events-none translate-y-[140%] opacity-0",
       )}
     >

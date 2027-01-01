@@ -5,6 +5,8 @@ import {
   DEFAULT_PROFILE,
   dailyBonus,
   levelOf,
+  type Profile,
+  toggleMute,
   unlockAchievements,
 } from "./progress";
 
@@ -41,10 +43,14 @@ describe("applyResult", () => {
 
 describe("dailyBonus", () => {
   it("grows with the streak, is capped, and is offered once a day", () => {
-    expect(dailyBonus(fresh(), now)).toEqual({ streak: 1, amt: 20 });
+    expect(dailyBonus(fresh(), now)).toMatchObject({
+      day: "2026-1-15",
+      streak: 1,
+      amt: 20,
+    });
     expect(
       dailyBonus({ ...fresh(), lastBonus: "2026-1-14", streak: 9 }, now),
-    ).toEqual({ streak: 10, amt: 80 });
+    ).toMatchObject({ streak: 10, amt: 80 });
     expect(
       dailyBonus({ ...fresh(), lastBonus: "2026-1-12", streak: 9 }, now)
         ?.streak,
@@ -60,5 +66,33 @@ describe("achievements", () => {
     expect(unlockAchievements(p)).toEqual([]);
     expect(p.coins).toBe(25);
     expect(levelOf(p.xp)).toBe(5);
+  });
+});
+
+describe("sound button", () => {
+  const press = (p: Profile) => {
+    toggleMute(p);
+    return [p.snd, p.music];
+  };
+  it("silences everything, then brings back only what was on", () => {
+    const p = { ...structuredClone(DEFAULT_PROFILE), music: false };
+    expect(press(p)).toEqual([false, false]);
+    expect(press(p)).toEqual([true, false]);
+  });
+  it("switches both on when both were switched off by hand", () => {
+    const p = { ...structuredClone(DEFAULT_PROFILE), snd: false, music: false };
+    expect(press(p)).toEqual([true, true]);
+  });
+});
+
+it("a bonus keeps the day it was offered for", () => {
+  const p = structuredClone(DEFAULT_PROFILE);
+  const late = dailyBonus(p, new Date(2027, 2, 10, 23, 59));
+  expect(late).toMatchObject({ day: "2027-3-10", streak: 1 });
+  p.lastBonus = late?.day;
+  p.streak = 1;
+  expect(dailyBonus(p, new Date(2027, 2, 11, 0, 5))).toMatchObject({
+    day: "2027-3-11",
+    streak: 2,
   });
 });

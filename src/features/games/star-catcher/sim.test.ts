@@ -23,6 +23,17 @@ function world(values: number[]) {
 const GOOD_CENTRE = [0.9, 0, 0.5, 0.5, 0.5, 0.5, 0.5];
 
 describe("star catcher", () => {
+  it("turns the basket round at the wall without a delay", () => {
+    const { sim } = world([0.9, 0, 0.02, 0.5, 0.5, 0.5, 0.5]);
+    sim.keys.left = true;
+    for (let i = 0; i < 200; i++) sim.step(STEP);
+    const wall = sim.basket.x;
+    sim.keys.left = false;
+    sim.keys.right = true;
+    for (let i = 0; i < 12; i++) sim.step(STEP);
+    expect(sim.basket.x).toBeGreaterThan(wall + 2);
+  });
+
   it("catches what falls into the basket, taking as long as the old constant speed", () => {
     const { sim, events } = world(GOOD_CENTRE);
     while (!events.length) sim.step(STEP);

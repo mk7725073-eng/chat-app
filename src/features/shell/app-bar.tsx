@@ -16,7 +16,9 @@ export function AppBar({
   return (
     <header
       className={cx(
-        "sticky top-0 z-20 -mx-1 flex items-center gap-2.5 rounded-b-[18px] bg-gradient-to-b from-[rgba(14,7,44,.92)] to-[rgba(14,7,44,.6)] px-1 py-2.5 backdrop-blur-md max-[370px]:gap-1.5",
+        "sticky top-0 z-20 -mx-1 flex items-center gap-2.5 rounded-b-[18px] bg-gradient-to-b from-[rgba(14,7,44,.92)] to-[rgba(14,7,44,.6)] px-1 py-2.5 max-[370px]:gap-1.5",
+        // blurring what scrolls by is hard work for a slow phone
+        p.fx === "low" ? "bg-night" : "backdrop-blur-md",
         reserveEnd && "pe-[60px]",
       )}
     >

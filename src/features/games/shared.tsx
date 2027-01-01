@@ -6,6 +6,14 @@ export interface GameProps {
   setSize: (size: number) => void;
 }
 
+/** Keys that belong to a text box, an open popup or the browser, not to the game. */
+export const notForGame = (e: KeyboardEvent) =>
+  e.altKey ||
+  e.ctrlKey ||
+  e.metaKey ||
+  (e.target instanceof Element &&
+    !!e.target.closest("input, textarea, [role=dialog]"));
+
 /** The numbers above a board. */
 export function Stats({ items }: { items: [string, React.ReactNode][] }) {
   return (
@@ -39,6 +47,6 @@ export function Tip({ children }: { children: React.ReactNode }) {
   return <p className="mt-3 text-center text-xs opacity-65">{children}</p>;
 }
 
-/** Square board width: up to 400px, and never taller than a landscape phone. */
+/** Square board width: up to 400px, and on a landscape phone never taller than what the app bar leaves. */
 export const boardSize =
-  "mx-auto w-[min(100%,400px)] landscape-short:w-[min(100%,380px,calc(100dvh-30px))]";
+  "mx-auto w-[min(100%,400px)] landscape-short:w-[min(100%,380px,calc(100dvh-80px))]";

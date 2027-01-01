@@ -3,10 +3,16 @@ import { profile } from "./store";
 /* All sounds are generated with Web Audio: no audio files needed. */
 let actx: AudioContext | null = null;
 
+/** Sound starts only after a tap; call this on each one. */
+export function wakeAudio() {
+  // iPhones also report "interrupted", after a call
+  if (actx && actx.state !== "running") actx.resume().catch(() => {});
+}
+
 function ctx() {
   try {
     actx ??= new AudioContext();
-    if (actx.state === "suspended") actx.resume();
+    wakeAudio();
     return actx;
   } catch {
     return null;
@@ -107,7 +113,8 @@ export const music = {
     if (!a) return;
     this.on = true;
     this.timer = setInterval(() => {
-      if (document.hidden) return;
+      // notes for a sleeping player would pile up and all sound at once
+      if (document.hidden || a.state !== "running") return;
       const t = a.currentTime;
       const bass = BASS[Math.floor(this.step / 8) % 4];
       if (this.step % 2 === 0 || Math.random() < 0.35)

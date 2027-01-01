@@ -38,11 +38,12 @@ export function Dialog({
       isKeyboardDismissDisabled={!onClose}
       onOpenChange={(next) => !next && onClose?.()}
       className={cx(
-        "fixed inset-0 flex items-center justify-center bg-[rgba(10,2,30,.7)] p-5 backdrop-blur-sm",
+        // centred by the margins of the card, so a tall one can be scrolled to its top
+        "fixed inset-0 flex overflow-y-auto bg-[rgba(10,2,30,.7)] p-5 backdrop-blur-sm",
         className,
       )}
     >
-      <Modal className="w-full max-w-[330px] animate-pop outline-none">
+      <Modal className="m-auto w-full max-w-[330px] animate-pop outline-none">
         <AriaDialog aria-label={label} className="outline-none">
           {children}
         </AriaDialog>

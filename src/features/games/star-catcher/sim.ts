@@ -116,7 +116,12 @@ export class CatchSim {
     const want = (Number(this.keys.right) - Number(this.keys.left)) * KEY_SPEED;
     const change = KEY_ACCEL * dt;
     this.keyV += Math.max(-change, Math.min(change, want - this.keyV));
-    if (this.keyV) this.aim(this.target + this.keyV * dt);
+    if (this.keyV) {
+      const to = this.target + this.keyV * dt;
+      this.aim(to);
+      // stopped by the wall: turning round starts at once
+      if (this.target !== to) this.keyV = 0;
+    }
     this.basketPrev = this.basket.x;
     stepSpring(this.basket, this.target, 1500, 76, dt);
     stepSpring(

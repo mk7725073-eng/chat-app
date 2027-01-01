@@ -9,6 +9,8 @@ export interface Profile {
   bestStars: Partial<Record<GameId, number>>;
   snd: boolean;
   music: boolean;
+  /** What the sound button switched off, to switch on again. */
+  muted?: { snd: boolean; music: boolean };
   vib: boolean;
   /** Game effects; auto adapts to the device. */
   fx: "auto" | "high" | "low";
@@ -43,12 +45,33 @@ export const levelOf = (xp: number) => Math.floor(xp / 100) + 1;
 export const todayStr = (d = new Date()) =>
   `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 
+export interface Bonus {
+  /** The day it is for, even when claimed after midnight. */
+  day: string;
+  streak: number;
+  amt: number;
+}
+
 /** The daily bonus still to be claimed today, or null. */
-export function dailyBonus(p: Profile, now = new Date()) {
+export function dailyBonus(p: Profile, now = new Date()): Bonus | null {
   if (p.lastBonus === todayStr(now)) return null;
   const yesterday = todayStr(new Date(now.getTime() - 864e5));
   const streak = p.lastBonus === yesterday ? (p.streak ?? 0) + 1 : 1;
-  return { streak, amt: Math.min(20 + (streak - 1) * 10, 80) };
+  return {
+    day: todayStr(now),
+    streak,
+    amt: Math.min(20 + (streak - 1) * 10, 80),
+  };
+}
+
+/** The sound button: everything off, or back to what was on before (mutates `p`). */
+export function toggleMute(p: Profile) {
+  const { snd, music } = p;
+  const on = snd || music;
+  const before = p.muted ?? { snd: true, music: true };
+  p.snd = !on && before.snd;
+  p.music = !on && before.music;
+  p.muted = on ? { snd, music } : undefined;
 }
 
 const winCoins = (stars: number, daily: boolean) =>

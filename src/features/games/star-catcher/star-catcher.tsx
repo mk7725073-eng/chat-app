@@ -5,7 +5,7 @@ import { sfx } from "@/features/profile/sound";
 import { vibrate } from "@/features/profile/store";
 import { sleep } from "@/lib/random";
 import { GameLoop } from "../engine/loop";
-import { Controls, type GameProps, Stats, Tip } from "../shared";
+import { Controls, type GameProps, notForGame, Stats, Tip } from "../shared";
 import { CatchScene } from "./scene";
 import { CatchSim, GOAL, LIVES, TIME, WORLD } from "./sim";
 
@@ -82,6 +82,8 @@ export default function StarCatcher({ onFinish, restart }: GameProps) {
         setCount(n);
         sfx(n === "GO!" ? "go" : "tick");
         await sleep(650);
+        // nobody is watching: wait with the next number
+        while (alive && document.hidden) await sleep(200);
         if (!alive) return;
       }
       setCount(null);
@@ -90,15 +92,22 @@ export default function StarCatcher({ onFinish, restart }: GameProps) {
       loop.wake();
     };
 
+    /** The finger on the board; a second one does not pull the basket away. */
+    let finger: number | null = null;
     const aim = (e: PointerEvent) => {
+      if (finger !== null && finger !== e.pointerId) return;
       const left = el.getBoundingClientRect().left + el.clientLeft;
       sim.aim(((e.clientX - left) / el.clientWidth) * WORLD.w);
     };
     const onDown = (e: PointerEvent) => {
       // keeps following a finger that slides off the board
       if (e.isTrusted) el.setPointerCapture(e.pointerId);
+      finger ??= e.pointerId;
       aim(e);
       begin();
+    };
+    const onUp = (e: PointerEvent) => {
+      if (finger === e.pointerId) finger = null;
     };
     const onKey = (e: KeyboardEvent) => {
       const side =
@@ -108,14 +117,27 @@ export default function StarCatcher({ onFinish, restart }: GameProps) {
             ? "right"
             : null;
       if (!side) return;
+      if (e.type === "keyup") {
+        sim.keys[side] = false;
+        return;
+      }
+      if (notForGame(e)) return;
       e.preventDefault();
-      sim.keys[side] = e.type === "keydown";
-      if (e.type === "keydown") begin();
+      sim.keys[side] = true;
+      begin();
+    };
+    // the keyup goes to another window
+    const onBlur = () => {
+      sim.keys.left = false;
+      sim.keys.right = false;
     };
     const observer = new ResizeObserver(() => loop.wake());
     observer.observe(el);
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointermove", aim);
+    el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointercancel", onUp);
+    window.addEventListener("blur", onBlur);
     document.addEventListener("keydown", onKey);
     document.addEventListener("keyup", onKey);
     return () => {
@@ -124,6 +146,9 @@ export default function StarCatcher({ onFinish, restart }: GameProps) {
       observer.disconnect();
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("pointermove", aim);
+      el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("blur", onBlur);
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("keyup", onKey);
     };
@@ -144,7 +169,7 @@ export default function StarCatcher({ onFinish, restart }: GameProps) {
           ["Time", left],
         ]}
       />
-      <div className="relative mx-auto w-[min(100%,400px,calc((100dvh-250px)*.75))] min-w-[min(100%,240px)] [container-type:inline-size]">
+      <div className="relative mx-auto w-[min(100%,400px,calc((100dvh-250px)*.75))] min-w-[min(100%,240px)] [container-type:inline-size] landscape-short:w-[calc((100dvh-80px)*.75)] landscape-short:min-w-0">
         <canvas
           ref={canvas}
           data-testid="catch-canvas"

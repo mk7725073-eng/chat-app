@@ -2,6 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
+import type { Bonus } from "@/features/profile/progress";
 import { sfx } from "@/features/profile/sound";
 import { cx } from "@/utils/cx";
 import { Dialog, Field, rewardCard, sheetCard } from "./dialog";
@@ -113,7 +114,7 @@ export function BonusModal({
   bonus,
   onClaim,
 }: {
-  bonus: { streak: number; amt: number } | null;
+  bonus: Bonus | null;
   onClaim: () => void;
 }) {
   return (

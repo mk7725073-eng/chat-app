@@ -7,7 +7,7 @@ import { fmtDuration } from "@/lib/random";
 import { cx } from "@/utils/cx";
 import { type Fx, FxLayer } from "../engine/fx-layer";
 import { CONFETTI } from "../engine/palette";
-import { Controls, type GameProps, Stats, Tip } from "../shared";
+import { Controls, type GameProps, notForGame, Stats, Tip } from "../shared";
 import { ART } from "./art";
 import { isSolved, neighbors, shuffled, tileForKey } from "./logic";
 
@@ -15,6 +15,7 @@ import { isSolved, neighbors, shuffled, tileForKey } from "./logic";
 const FLICK = 0.35;
 
 interface Drag {
+  pointer: number;
   cell: number;
   el: HTMLElement;
   x: number;
@@ -30,7 +31,12 @@ interface Drag {
 const place = (i: number, N: number, dx = 0, dy = 0) =>
   `translate3d(calc(${(i % N) * 100}% + ${dx}px), calc(${Math.floor(i / N) * 100}% + ${dy}px), 0)`;
 
-export default function SlidePuzzle({ onFinish, size: N, setSize }: GameProps) {
+export default function SlidePuzzle({
+  onFinish,
+  restart,
+  size: N,
+  setSize,
+}: GameProps) {
   const [tiles, setTiles] = useState(() => shuffled(N));
   const [moves, setMoves] = useState(0);
   const [sec, setSec] = useState(0);
@@ -55,7 +61,6 @@ export default function SlidePuzzle({ onFinish, size: N, setSize }: GameProps) {
     setMoves(0);
     setSec(0);
     setRunning(false);
-    setDone(false);
   };
 
   const celebrate = () => {
@@ -103,10 +108,12 @@ export default function SlidePuzzle({ onFinish, size: N, setSize }: GameProps) {
 
   const onPointerDown = (e: React.PointerEvent) => {
     const el = (e.target as Element).closest<HTMLElement>("[data-cell]");
-    if (!el || !board.current || done) return;
+    // a second finger does not take over
+    if (!el || !board.current || done || drag.current) return;
     const cell = Number(el.dataset.cell);
     const gap = tiles.indexOf(N * N);
     drag.current = {
+      pointer: e.pointerId,
       cell,
       el,
       x: e.clientX,
@@ -135,28 +142,31 @@ export default function SlidePuzzle({ onFinish, size: N, setSize }: GameProps) {
   // listeners see the latest state, so they are re-bound on every render
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (document.activeElement?.tagName === "INPUT") return;
-      if (moveByKey(e.key)) e.preventDefault();
+      if (!notForGame(e) && moveByKey(e.key)) e.preventDefault();
     };
     const onMove = (e: PointerEvent) => {
       const d = drag.current;
-      if (!d?.dir) return;
+      if (!d?.dir || e.pointerId !== d.pointer) return;
       const by = pulled(d, e);
       if (!d.moved && by < 4) return;
       d.moved = true;
       d.el.style.transition = "none";
       d.el.style.transform = place(d.cell, N, by * d.dir[0], by * d.dir[1]);
     };
+    /** The browser may add a click to the end of a drag: that is no second move. */
+    const ignoreClick = () => {
+      swallowClick.current = true;
+      setTimeout(() => {
+        swallowClick.current = false;
+      });
+    };
     const onUp = (e: PointerEvent) => {
       const d = drag.current;
+      if (!d || e.pointerId !== d.pointer) return;
       drag.current = null;
-      if (!d) return;
       if (d.moved) {
         const by = pulled(d, e);
-        swallowClick.current = true;
-        setTimeout(() => {
-          swallowClick.current = false;
-        });
+        ignoreClick();
         d.el.style.transition = "";
         if (
           e.type === "pointerup" &&
@@ -171,6 +181,7 @@ export default function SlidePuzzle({ onFinish, size: N, setSize }: GameProps) {
       const dy = e.clientY - d.y;
       if (e.type !== "pointerup" || Math.max(Math.abs(dx), Math.abs(dy)) < 30)
         return;
+      ignoreClick();
       moveByKey(
         Math.abs(dx) > Math.abs(dy)
           ? dx > 0
@@ -203,7 +214,7 @@ export default function SlidePuzzle({ onFinish, size: N, setSize }: GameProps) {
           ["Size", `${N}×${N}`],
         ]}
       />
-      <div className="gold-frame relative mx-auto aspect-square w-[min(100%,380px)] rounded-[20px] p-1.5 landscape-short:w-[min(100%,380px,calc(100dvh-30px))]">
+      <div className="gold-frame relative mx-auto aspect-square w-[min(100%,380px)] rounded-[20px] p-1.5 landscape-short:w-[min(100%,380px,calc(100dvh-80px))]">
         <div
           ref={board}
           data-testid="puzzle-board"
@@ -271,7 +282,11 @@ export default function SlidePuzzle({ onFinish, size: N, setSize }: GameProps) {
         Target design
       </div>
       <Controls>
-        <button type="button" className="btn btn-gold" onClick={reset}>
+        <button
+          type="button"
+          className="btn btn-gold" // after a win the whole round ends, with the result still to come
+          onClick={done ? restart : reset}
+        >
           ✦ Shuffle
         </button>
         {[3, 4].map((size) => (

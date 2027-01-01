@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePrivateArea } from "@/features/auth/use-private-area";
 import { type GameId, gameById } from "@/features/games/meta";
 import {
   type Achievement,
   applyResult,
+  type Bonus,
   dailyBonus,
   GIFT_CODES,
   levelOf,
   todayStr,
+  toggleMute,
 } from "@/features/profile/progress";
-import { music, sfx } from "@/features/profile/sound";
+import { music, sfx, wakeAudio } from "@/features/profile/sound";
 import { profile, vibrate } from "@/features/profile/store";
 import { sleep } from "@/lib/random";
 import { AppBar } from "./app-bar";
@@ -22,17 +24,20 @@ import { TrophiesScreen } from "./screens/trophies";
 import { type Tab, TabBar } from "./tab-bar";
 import { say, Toast } from "./toast";
 
-function announce(fresh: Achievement[]) {
-  for (const [i, a] of fresh.entries()) {
+/** One after another, so each can be read before the next takes its place. */
+function announce(messages: string[]) {
+  for (const [i, message] of messages.entries()) {
     setTimeout(
       () => {
         sfx("level");
-        say(`Achievement: ${a.n} (+25 coins)`);
+        say(message);
       },
-      1800 + i * 2600,
+      1500 + i * 2600,
     );
   }
 }
+const unlocked = (fresh: Achievement[]) =>
+  fresh.map((a) => `Achievement: ${a.n} (+25 coins)`);
 
 export function App() {
   const [splash, setSplash] = useState(true);
@@ -42,22 +47,37 @@ export function App() {
   const [puzzleSize, setPuzzleSize] = useState(3);
   const [result, setResult] = useState<Result | null>(null);
   const [rain, setRain] = useState(0);
-  const [bonus, setBonus] = useState<{ streak: number; amt: number } | null>(
-    null,
-  );
+  const [bonus, setBonus] = useState<Bonus | null>(null);
   const [redeem, setRedeem] = useState(false);
+  const [today, setToday] = useState(() => todayStr());
+  const pendingResult = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const openGame = useCallback((id: GameId) => {
-    setGameId(id);
-    setRunKey((k) => k + 1);
+  /** Every change of screen or round drops the last round's result, shown or not. */
+  const clearResult = useCallback(() => {
+    clearTimeout(pendingResult.current);
     setResult(null);
-    setScreen("play");
-    window.scrollTo(0, 0);
   }, []);
-  const goTab = (tab: Tab) => {
-    setScreen(tab);
-    setResult(null);
-    window.scrollTo(0, 0);
+  const openGame = useCallback(
+    (id: GameId) => {
+      setGameId(id);
+      setRunKey((k) => k + 1);
+      clearResult();
+      setScreen("play");
+      window.scrollTo(0, 0);
+    },
+    [clearResult],
+  );
+  const goTab = useCallback(
+    (tab: Tab) => {
+      setScreen(tab);
+      clearResult();
+      window.scrollTo(0, 0);
+    },
+    [clearResult],
+  );
+  const restart = () => {
+    clearResult();
+    setRunKey((k) => k + 1);
   };
 
   const privateArea = usePrivateArea({
@@ -68,29 +88,53 @@ export function App() {
     }, [openGame]),
   });
 
-  /* splash, then the daily bonus */
+  // a round must not go on behind the panel, or its result would cover it
+  const inPrivate = privateArea.active;
   useEffect(() => {
-    let later: ReturnType<typeof setTimeout>;
-    const timer = setTimeout(() => {
-      setSplash(false);
-      later = setTimeout(() => setBonus(dailyBonus(profile.get())), 500);
-    }, 1400);
+    if (!inPrivate) return;
+    goTab("home");
+    setRain(0);
+  }, [inPrivate, goTab]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSplash(false), 1400);
+    return () => clearTimeout(timer);
+  }, []);
+  /* the app may stay open over midnight */
+  useEffect(() => {
+    const check = () => {
+      if (!document.hidden) setToday(todayStr());
+    };
+    const timer = setInterval(check, 60_000);
+    document.addEventListener("visibilitychange", check);
     return () => {
-      clearTimeout(timer);
-      clearTimeout(later);
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
     };
   }, []);
+  /* the daily bonus, as soon as nothing else is going on */
+  const { signingIn } = privateArea;
+  const free =
+    !splash && screen !== "play" && !inPrivate && !signingIn && !bonus;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new day brings a new one
+  useEffect(() => {
+    if (!free) return;
+    const timer = setTimeout(() => setBonus(dailyBonus(profile.get())), 500);
+    return () => clearTimeout(timer);
+  }, [free, today]);
   const claimBonus = () => {
     if (!bonus) return;
+    setBonus(null);
+    // already claimed in another tab
+    if (profile.get().lastBonus === bonus.day) return;
     profile.update((p) => {
-      p.lastBonus = todayStr();
+      p.lastBonus = bonus.day;
       p.streak = bonus.streak;
       p.coins += bonus.amt;
     });
     sfx("coin");
-    setBonus(null);
     say(`+${bonus.amt} coins`);
-    announce(profile.unlock());
+    announce(unlocked(profile.unlock()));
   };
 
   /* music starts on the first touch; UI click sound */
@@ -100,6 +144,8 @@ export function App() {
         music.start();
     };
     const onClick = (e: MouseEvent) => {
+      // on iPhones only a finished tap may switch the sound on
+      wakeAudio();
       if (
         (e.target as Element).closest?.(
           ".btn,[data-tab],[data-game],[aria-pressed]",
@@ -136,18 +182,15 @@ export function App() {
         profile.setBest(gameId, { score, label: game.fmtBest(score) });
         newBest = !!prev || win;
       }
-      announce(profile.unlock());
+      const fresh = unlocked(profile.unlock());
       const level = levelOf(profile.get().xp);
-      if (level > levelBefore) {
-        setTimeout(() => {
-          sfx("level");
-          say(`You reached level ${level}`);
-        }, 1500);
-      }
+      announce(
+        level > levelBefore ? [`You reached level ${level}`, ...fresh] : fresh,
+      );
       sfx(win ? "win" : "lose");
       vibrate(win ? [30, 40, 30] : 80);
       if (win) setRain((r) => r + 1);
-      setTimeout(
+      pendingResult.current = setTimeout(
         () =>
           setResult({
             win,
@@ -176,17 +219,13 @@ export function App() {
     setRedeem(false);
     sfx("coin");
     say(`+${gift} coins added`);
-    announce(profile.unlock());
+    announce(unlocked(profile.unlock()));
     return null;
   };
 
   const toggleSound = () => {
-    const on = !(profile.get().snd || profile.get().music);
-    profile.update((p) => {
-      p.snd = on;
-      p.music = on;
-    });
-    on ? music.start() : music.stop();
+    profile.update(toggleMute);
+    profile.get().music ? music.start() : music.stop();
   };
 
   return (
@@ -210,12 +249,12 @@ export function App() {
             runKey={runKey}
             onBack={() => goTab("home")}
             onFinish={finish}
-            restart={() => setRunKey((k) => k + 1)}
+            restart={restart}
             toast={say}
             size={puzzleSize}
             setSize={(n) => {
               setPuzzleSize(n);
-              setRunKey((k) => k + 1);
+              restart();
             }}
           />
         )}
@@ -224,7 +263,8 @@ export function App() {
       {rain > 0 && <Rain key={rain} />}
       <Toast bottom={!!result} />
       <ResultModal
-        result={result}
+        // it would take the keyboard from a sign-in box on top of it
+        result={signingIn ? null : result}
         onHome={() => goTab("home")}
         onAgain={() => openGame(gameId)}
       />

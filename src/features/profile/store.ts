@@ -40,6 +40,15 @@ function commit(state: Profile, best: Best) {
   for (const l of listeners) l();
 }
 
+/* another tab played on: take over its progress, or the next save would undo it */
+if (typeof window !== "undefined")
+  window.addEventListener("storage", (e) => {
+    // the key is null when everything was cleared
+    if (e.key && e.key !== KEY && e.key !== BEST_KEY) return;
+    snapshot = null;
+    for (const l of listeners) l();
+  });
+
 export const profile = {
   get: () => load().state,
   best: () => load().best,
