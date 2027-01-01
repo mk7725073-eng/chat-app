@@ -5,10 +5,10 @@
 - Dependencies flow one way: component -> hook -> service -> Supabase. Only files in `services/` call Supabase.
 - Shared game systems (loop, springs, particles, canvas, quality) live in `features/games/engine/`. Match Blast (`board-physics.ts`, `board-view.ts`) and Star Catcher (`sim.ts`, `scene.ts`) keep simulation and drawing apart; simulations never touch the DOM.
 - Game rules live in pure `logic.ts` / `sim.ts` files with unit tests; progress rules in `features/profile/progress.ts`.
-- Chat data is an in-memory cache (`conversations/services/chat-store.ts`): synchronous reads, writes go to Supabase, realtime events trigger a refetch.
+- Chat data is an in-memory cache (`conversations/services/chat-store.ts`): synchronous reads, writes go to Supabase. One `chat_sync()` request fills it; after that, realtime rows are merged in place (`chat-merge.ts`, pure and unit-tested) and only a new chat, a removed row or a reconnect loads everything again. It holds the latest 200 messages per chat; older ones load on scrolling up.
 - Actions that need the secret key are server actions that call `requireUser` first (`lib/supabase/admin.ts`); only `loginAction` runs without it.
 - Sign-in is our own: hashed codes in `credentials`, checked by `check_code`. Each member has one row in `sessions`; the browser holds its secret in an httpOnly cookie, and the server signs 5-minute ES256 tokens (`lib/jwt.ts`) carrying the session id, which `is_active()` checks. No idle time-out: a session lasts until sign-out or 30 days, and its cookie goes when the browser closes.
-- Chat files are in the private bucket `chat-files`. The browser has no storage policy and no grant on the file columns of `messages`: `messages/services/file-actions.ts` checks membership, then signs upload and download URLs. Uploads run in `upload-queue.ts`, outside the chat window. Previews and the viewer stay inside the panel, so the game button is never covered.
+- Chat files are in the private bucket `chat-files`. The browser has no storage policy and cannot write the file columns of `messages`: `messages/services/file-actions.ts` checks membership, then signs upload and download URLs. Uploads run in `upload-queue.ts`, outside the chat window; `leftovers.ts` removes a member's uploads that never became a message. Previews and the viewer stay inside the panel, so the game button is never covered.
 - TanStack Query and Zustand are installed but unused.
 
 ## The chat must stay hidden

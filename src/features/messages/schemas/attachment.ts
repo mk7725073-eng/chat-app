@@ -22,10 +22,10 @@ export const sendFileSchema = z.object({
   replyTo: z.uuid().nullable(),
 });
 
-/** Why this file cannot be sent, or null. */
+/** Why this file cannot be sent, or null. The reason first: a long name may be cut off. */
 export function fileProblem(file: { name: string; size: number }) {
-  if (!file.size) return `"${file.name}" khaali hai`;
+  if (!file.size) return `Khaali file: ${file.name}`;
   if (file.size > MAX_FILE_BYTES)
-    return `"${file.name}" bahut badi hai (max ${MAX_FILE_BYTES / 1024 ** 2} MB)`;
+    return `File bahut badi hai (max ${MAX_FILE_BYTES / 1024 ** 2} MB): ${file.name}`;
   return null;
 }

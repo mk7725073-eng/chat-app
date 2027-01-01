@@ -14,10 +14,10 @@ describe("file names", () => {
   });
 });
 
-it("refuses empty and oversized files", () => {
+it("refuses empty and oversized files, with the reason before the name", () => {
   expect(fileProblem({ name: "a.pdf", size: MAX_FILE_BYTES })).toBeNull();
-  expect(fileProblem({ name: "a.pdf", size: 0 })).toContain("khaali");
-  expect(fileProblem({ name: "a.pdf", size: MAX_FILE_BYTES + 1 })).toContain(
-    "50 MB",
+  expect(fileProblem({ name: "a.pdf", size: 0 })).toBe("Khaali file: a.pdf");
+  expect(fileProblem({ name: "a.pdf", size: MAX_FILE_BYTES + 1 })).toBe(
+    "File bahut badi hai (max 50 MB): a.pdf",
   );
 });

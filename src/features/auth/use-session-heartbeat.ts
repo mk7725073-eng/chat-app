@@ -10,24 +10,24 @@ const BEAT_MS = 30_000;
 export function useSessionHeartbeat(
   active: boolean,
   lock: () => void,
-  beat: () => Promise<boolean>,
+  beat: (cameBack: boolean) => Promise<boolean>,
 ) {
   const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
     if (!active) return;
-    const send = () => {
+    const send = (cameBack: boolean) => {
       // offline: try again next time
-      beat().then(
+      beat(cameBack).then(
         (alive) => !alive && lock(),
         () => {},
       );
     };
-    const pulse = setInterval(send, BEAT_MS);
+    const pulse = setInterval(send, BEAT_MS, false);
     const onVisibility = () => {
       setHidden(document.hidden);
       // a sleeping device pauses timers, so the token may have run out
-      if (!document.hidden) send();
+      if (!document.hidden) send(true);
     };
     document.addEventListener("visibilitychange", onVisibility);
     // already in the background: no change event will come

@@ -2,143 +2,124 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { useSyncExternalStore } from "react";
 import { session, supabase } from "@/lib/supabase/client";
-import type { Chat, Message, User } from "../types";
+import type { Message } from "../types";
+import {
+  applyMember,
+  applyMessages,
+  applyOlder,
+  applySync,
+  applyUser,
+  EMPTY,
+  type MemberRow,
+  type MessageRow,
+  PAGE,
+  type State,
+  type SyncRows,
+  type UserRow,
+} from "./chat-merge";
 
-interface State {
-  myId: string | null;
-  users: User[];
-  chats: Chat[];
-  messages: Record<string, Message[]>;
-}
+const RETRY_MS = 3000;
 
-const EMPTY: State = { myId: null, users: [], chats: [], messages: {} };
 let state = EMPTY;
 let channel: RealtimeChannel | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 // bumps on stop(), so a slow request cannot refill a locked store
 let generation = 0;
-// refreshes overlap; an older answer must not replace a newer one
+// loads overlap; an older answer must not replace a newer one
 let asked = 0;
 let applied = 0;
+// counts live changes to names and members, which a full load replaces
+let people = 0;
+const loading = new Map<string, Promise<void>>();
 const listeners = new Set<() => void>();
 
 function set(next: State) {
+  if (next === state) return;
   state = next;
   for (const l of listeners) l();
 }
 
+/** Loads everything: at the start, and whenever changes may have been missed. */
 async function refresh() {
   const run = generation;
   const order = ++asked;
-  const db = supabase();
+  const peopleBefore = people;
   const myId = session()?.userId;
   if (!myId) throw new Error("Not signed in");
-  const [users, chats, members] = await Promise.all([
-    db.from("profiles").select("*").order("name"),
-    db.from("chats").select("*"),
-    db.from("chat_members").select("*"),
-  ]);
-  // ponytail: one request per chat, newest 200 each; add paging when history or chat count outgrows it
-  const histories = await Promise.all(
-    (chats.data ?? []).map((c) =>
-      db
-        .from("messages")
-        .select("*")
-        .eq("chat_id", c.id)
-        .order("created_at", { ascending: false })
-        .limit(200),
-    ),
-  );
-  const error =
-    users.error ??
-    chats.error ??
-    members.error ??
-    histories.find((h) => h.error)?.error;
+  const { data, error } = await supabase().rpc("chat_sync");
   if (error) throw error;
   if (run !== generation || order < applied) return;
   applied = order;
-
-  const byChat: Record<string, Message[]> = {};
-  for (const m of histories.flatMap((h) => [...(h.data ?? [])].reverse())) {
-    byChat[m.chat_id] ??= [];
-    byChat[m.chat_id].push({
-      id: m.id,
-      chatId: m.chat_id,
-      from: m.sender_id,
-      text: m.text,
-      file: m.file_path && {
-        name: m.file_name,
-        type: m.file_type,
-        size: m.file_size,
-      },
-      deleted: m.deleted_at !== null,
-      reply: m.reply_to,
-      ts: Date.parse(m.created_at),
-    });
-  }
-  set({
-    myId,
-    users: (users.data ?? []).map((u) => ({
-      id: u.id,
-      uname: u.uname,
-      name: u.name,
-      role: u.role,
-      active: u.active,
-      mustChange: u.must_change,
-    })),
-    chats: (chats.data ?? []).map((c) => ({
-      id: c.id,
-      type: c.type,
-      name: c.name,
-      createdBy: c.created_by,
-      created: Date.parse(c.created_at),
-      members: Object.fromEntries(
-        (members.data ?? [])
-          .filter((m) => m.chat_id === c.id)
-          .map((m) => [m.user_id, Date.parse(m.last_read_at)]),
-      ),
-    })),
-    messages: byChat,
-  });
+  set(applySync(state, myId, data as SyncRows));
+  // this answer may be older than a change that came in while it was on its way
+  if (people !== peopleBefore) scheduleRefresh();
 }
 
-// one reload per 150ms of changes. Not a debounce: with many people active the
-// events never pause, and the reload would be put off again and again.
-const scheduleRefresh = () => {
+/** One load per moment, however many changes ask for it, and again until it works. */
+function scheduleRefresh(wait = 150) {
   timer ??= setTimeout(() => {
     timer = undefined;
-    refresh().catch(() => {});
-  }, 150);
-};
+    const run = generation;
+    refresh().catch(() => {
+      if (run === generation) scheduleRefresh(RETRY_MS);
+    });
+  }, wait);
+}
+
+/** Puts one changed row in place, or loads again when that is not enough. */
+function patch(change: (now: State) => State | null) {
+  if (!state.myId) return;
+  const next = change(state);
+  if (next) set(next);
+  else scheduleRefresh();
+}
 
 function stop() {
   generation++;
   clearTimeout(timer);
   timer = undefined;
+  loading.clear();
   if (channel) supabase().removeChannel(channel);
   channel = null;
   set(EMPTY);
 }
 
 function connect() {
-  channel = supabase().channel("chat");
-  for (const table of ["profiles", "chats", "chat_members", "messages"]) {
-    channel.on(
-      "postgres_changes",
-      { event: "*", schema: "public", table },
-      scheduleRefresh,
-    );
-  }
-  // catch up on anything that changed while the channel was connecting
-  channel.subscribe((status) => {
+  const schema = "public";
+  const live = supabase().channel("chat");
+  channel = live;
+  const onRow = <Row>(
+    table: string,
+    apply: (now: State, row: Row) => State | null,
+  ) =>
+    live.on("postgres_changes", { event: "*", schema, table }, (change) => {
+      // a refused or cut-off row comes without its data
+      const whole =
+        change.eventType !== "DELETE" &&
+        !change.errors?.length &&
+        Object.keys(change.new).length > 0;
+      const joined = table === "chat_members" && change.eventType === "INSERT";
+      if (joined || table === "profiles") people++;
+      if (whole) patch((now) => apply(now, change.new as Row));
+      else scheduleRefresh();
+    });
+  onRow<UserRow>("profiles", applyUser);
+  onRow<MemberRow>("chat_members", applyMember);
+  onRow<MessageRow>("messages", (now, row) => applyMessages(now, [row]));
+  live.on("postgres_changes", { event: "*", schema, table: "chats" }, () =>
+    scheduleRefresh(),
+  );
+  // catch up on anything that changed while the channel was not connected
+  live.subscribe((status) => {
     if (status === "SUBSCRIBED") scheduleRefresh();
   });
 }
 
 async function start() {
   stop();
+  const run = generation;
   await refresh();
-  connect();
+  if (run === generation) connect();
 }
 
 /** The server closes a channel whose token ran out, as on a sleeping device. */
@@ -146,6 +127,33 @@ function reconnect() {
   if (channel?.state !== "closed") return;
   supabase().removeChannel(channel);
   connect();
+}
+
+/** Loads the messages before the oldest one known. */
+function loadOlder(chatId: string) {
+  const known = loading.get(chatId);
+  if (known) return known;
+  const first = messagesIn(chatId)[0];
+  if (!first || !state.older[chatId]) return Promise.resolve();
+  const run = generation;
+  const page = (async () => {
+    const { data, error } = await supabase()
+      .from("messages")
+      .select("*")
+      .eq("chat_id", chatId)
+      // our times are cut to the millisecond; the overlap is dropped again
+      .lt("created_at", new Date(first.ts + 1).toISOString())
+      .order("created_at", { ascending: false })
+      .limit(PAGE);
+    if (error) throw error;
+    // a full load may have moved the start of the list in the meantime
+    if (run === generation && messagesIn(chatId)[0]?.id === first.id)
+      set(applyOlder(state, chatId, data));
+  })().finally(() => {
+    if (run === generation) loading.delete(chatId);
+  });
+  loading.set(chatId, page);
+  return page;
 }
 
 const messagesIn = (chatId: string): Message[] => state.messages[chatId] ?? [];
@@ -156,6 +164,26 @@ export const chatStore = {
   stop,
   reconnect,
   refresh,
+  /** For a page that was out of sight, whose live channel may have slept. */
+  catchUp: () => {
+    if (state.myId) scheduleRefresh();
+  },
+  loadOlder,
+  hasOlder: (chatId: string) => !!state.older[chatId],
+  /** Shows a message the database has just confirmed, without waiting for the live channel. */
+  addMessage: (row: MessageRow) => patch((now) => applyMessages(now, [row])),
+  /** Messages up to this one count as read. */
+  readUpTo(last: Message) {
+    const { myId } = state;
+    if (myId)
+      patch((now) =>
+        applyMember(now, {
+          chat_id: last.chatId,
+          user_id: myId,
+          last_read_at: new Date(last.ts).toISOString(),
+        }),
+      );
+  },
   subscribe(l: () => void) {
     listeners.add(l);
     return () => {
@@ -173,7 +201,7 @@ export const chatStore = {
     const mine =
       state.chats.find((c) => c.id === chatId)?.members[state.myId ?? ""] ?? 0;
     return messagesIn(chatId).filter(
-      (m) => m.from && m.from !== state.myId && m.ts > mine,
+      (m) => m.from && m.from !== state.myId && !m.deleted && m.ts > mine,
     ).length;
   },
 };

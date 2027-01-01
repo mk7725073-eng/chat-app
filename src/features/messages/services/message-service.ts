@@ -6,21 +6,24 @@ export async function sendMessage(
   text: string,
   replyTo?: string,
 ) {
-  const { error } = await supabase()
+  const { data, error } = await supabase()
     .from("messages")
     .insert({
       chat_id: chatId,
       sender_id: chatStore.myId(),
       text,
       reply_to: replyTo ?? null,
-    });
+    })
+    .select()
+    .single();
   if (error) throw error;
-  await chatStore.refresh();
+  chatStore.addMessage(data);
 }
 
 /** Marks a chat read, only if it has unread messages. */
 export async function markRead(chatId: string) {
-  if (!chatStore.unreadIn(chatId)) return;
+  const last = chatStore.messages(chatId).at(-1);
+  if (!last || !chatStore.unreadIn(chatId)) return;
   const { error } = await supabase().rpc("mark_read", { target: chatId });
-  if (!error) await chatStore.refresh();
+  if (!error) chatStore.readUpTo(last);
 }

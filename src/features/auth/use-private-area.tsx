@@ -38,6 +38,7 @@ export function usePrivateArea({
     setCodeModal(null);
     setPanel(false);
     setSession(false);
+    setResuming(false);
     onPanic();
   }, [onPanic]);
 
@@ -52,6 +53,7 @@ export function usePrivateArea({
     if (t.n < 5) return;
     t.n = 0;
     if (session) return setPanel(true);
+    if (resuming) return;
     // after a reload the session may still be alive; otherwise ask for the code
     setResuming(true);
     resume()
@@ -97,15 +99,15 @@ export function usePrivateArea({
   }, [guarded, panic]);
 
   /* a tap sound when something new arrives in the open panel */
-  const count = Object.values(state.messages).reduce(
-    (n, list) => n + list.length,
+  const newest = Object.values(state.messages).reduce(
+    (ts, list) => Math.max(ts, list.at(-1)?.ts ?? 0),
     0,
   );
-  const seen = useRef(count);
+  const heard = useRef(newest);
   useEffect(() => {
-    if (panel && count > seen.current && !document.hidden) sfx("tap");
-    seen.current = count;
-  }, [count, panel]);
+    if (panel && newest > heard.current && !document.hidden) sfx("tap");
+    heard.current = newest;
+  }, [newest, panel]);
 
   const element = (
     <>
@@ -163,5 +165,5 @@ export function usePrivateArea({
     </>
   );
 
-  return { brandTap, element, active: session };
+  return { brandTap, element, active: session, signingIn: loginOpen };
 }

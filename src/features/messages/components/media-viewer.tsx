@@ -20,7 +20,7 @@ export function MediaViewer({
   onClose: () => void;
   onDownload: () => void;
 }) {
-  const { url, failed, onError } = useFileUrl(message.id);
+  const { url, attempt, failed, onError, onLoad } = useFileUrl(message.id);
   const video = fileKind(file.type) === "video";
   return (
     <div
@@ -61,6 +61,7 @@ export function MediaViewer({
         ) : video ? (
           // biome-ignore lint/a11y/useMediaCaption: members' own recordings
           <video
+            key={attempt}
             src={url}
             controls
             // full screen would cover the game button and swallow the first Esc
@@ -68,14 +69,17 @@ export function MediaViewer({
             disablePictureInPicture
             autoPlay
             playsInline
+            onLoadedMetadata={onLoad}
             onError={onError}
             className="max-h-full max-w-full"
           />
         ) : (
           // biome-ignore lint/performance/noImgElement: a private, short-lived link
           <img
+            key={attempt}
             src={url}
             alt={message.text || "Photo"}
+            onLoad={onLoad}
             onError={onError}
             className="max-h-full max-w-full object-contain"
           />

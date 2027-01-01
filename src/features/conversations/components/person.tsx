@@ -44,7 +44,11 @@ export function ChatAvatar({
         colorOf(id)[0],
       )}
     >
-      {group ? <span className="brightness-0 invert">👥</span> : nameOf(id)[0]}
+      {group ? (
+        <span className="brightness-0 invert">👥</span>
+      ) : (
+        [...nameOf(id)][0]
+      )}
     </span>
   );
 }

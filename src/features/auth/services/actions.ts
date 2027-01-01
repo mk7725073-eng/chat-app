@@ -31,11 +31,14 @@ async function checkCode(uname: string, code: string) {
     p_code: code,
     p_ip: await callerIp(),
   });
-  if (error) console.error("check_code failed:", error.message);
+  if (error) {
+    console.error("check_code failed:", error.message);
+    throw new Error("Unavailable");
+  }
   return data as string | null;
 }
 
-/** Signs in and starts the member's one session, ending any other. */
+/** Signs in and starts the member's one session, ending any other. Null: wrong ID or code. */
 export async function loginAction(input: { id: string; code: string }) {
   const { id, code } = loginSchema.parse(input);
   const sessionId = randomUUID();
@@ -49,7 +52,11 @@ export async function loginAction(input: { id: string; code: string }) {
     p_secret_hash: hash(secret),
     p_expires: new Date(Date.now() + SESSION_MS).toISOString(),
   });
-  if (error) console.error("start_session failed:", error.message);
+  if (error) {
+    // an outage must not look like a wrong code
+    console.error("start_session failed:", error.message);
+    throw new Error("Unavailable");
+  }
   const userId = data as string | null;
   if (!userId) return null;
   // no maxAge: the browser drops it when it closes
@@ -96,12 +103,14 @@ export async function logoutAction(sessionId: string) {
   const secret = jar.get(COOKIE)?.value;
   const id = z.uuid().safeParse(sessionId);
   if (!secret || !id.success) return;
-  const { data } = await adminClient()
+  const { data, error } = await adminClient()
     .from("sessions")
     .delete()
     .eq("id", id.data)
     .eq("secret_hash", hash(secret))
     .select("id");
+  // the browser sends a sign-out that failed again
+  if (error) throw new Error("Unavailable");
   // a newer sign-in in another tab keeps its cookie
   if (data?.length) jar.delete(COOKIE);
 }

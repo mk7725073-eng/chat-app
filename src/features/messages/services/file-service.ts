@@ -1,5 +1,5 @@
 /* Uploads, file links and deletion for the open chats. */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fileKind } from "@/features/conversations/format";
 import { chatStore } from "@/features/conversations/services/chat-store";
 import { session } from "@/lib/supabase/client";
@@ -85,30 +85,37 @@ function put(
   });
 }
 
-export async function sendFile(
-  item: {
-    chatId: string;
-    file: File;
-    text: string;
-    replyTo: string | null;
-    shrink: boolean;
-  },
+/** A file that is in storage but not yet a message. */
+export interface Stored {
+  path: string;
+  name: string;
+}
+
+export async function uploadFile(
+  item: { chatId: string; file: File; shrink: boolean },
   signal: AbortSignal,
   onProgress: (done: number) => void,
-) {
+): Promise<Stored> {
   const file = item.shrink ? await shrinkPhoto(item.file) : item.file;
   const { path, url } = await createUploadAction(token(), item.chatId);
   signal.throwIfAborted();
   await put(url, file, signal, onProgress);
-  signal.throwIfAborted();
-  await sendFileAction(token(), {
+  return { path, name: file.name };
+}
+
+/** Posts a stored file as a message. False when it is gone and has to be uploaded again. */
+export async function postFile(
+  item: { chatId: string; text: string; replyTo: string | null },
+  stored: Stored,
+) {
+  const row = await sendFileAction(token(), {
     chatId: item.chatId,
-    path,
-    name: file.name,
     text: item.text,
     replyTo: item.replyTo,
+    ...stored,
   });
-  await chatStore.refresh().catch(() => {});
+  if (row) chatStore.addMessage(row);
+  return !!row;
 }
 
 /* ---------- links ---------- */
@@ -153,24 +160,40 @@ export function fileUrl(messageId: string, renew = false) {
   return url;
 }
 
-/** The link for a file on screen, and a way to renew it when it has run out. */
+/** The link for a file on screen, renewed whenever it has run out. */
 export function useFileUrl(messageId: string) {
-  const [url, setUrl] = useState<string>();
+  const [link, setLink] = useState<{ url: string; attempt: number }>();
   const [failed, setFailed] = useState(false);
-  const [renewed, setRenewed] = useState(false);
+  const [renewals, setRenewals] = useState(0);
+  const justRenewed = useRef(false);
   useEffect(() => {
     let gone = false;
-    fileUrl(messageId, renewed).then(
-      (next) => !gone && setUrl(next),
+    fileUrl(messageId, renewals > 0).then(
+      (url) => !gone && setLink({ url, attempt: renewals }),
       () => !gone && setFailed(true),
     );
     return () => {
       gone = true;
     };
-  }, [messageId, renewed]);
-  /** For onError: tries once with a new link, then gives up. */
-  const onError = () => (renewed ? setFailed(true) : setRenewed(true));
-  return { url, failed, onError };
+  }, [messageId, renewals]);
+  const renew = () => {
+    justRenewed.current = true;
+    setFailed(false);
+    setRenewals((n) => n + 1);
+  };
+  return {
+    url: link?.url,
+    /** For `key`: a new link can be the same text, and still has to be tried. */
+    attempt: link?.attempt,
+    failed,
+    /** Asks for a new link; gives up when the new one does not work either. */
+    onError: () => (justRenewed.current ? setFailed(true) : renew()),
+    /** The link works, so the next error means that it has run out. */
+    onLoad: () => {
+      justRenewed.current = false;
+    },
+    retry: renew,
+  };
 }
 
 /**
@@ -196,7 +219,7 @@ export async function downloadFile(messageId: string, name: string) {
 /* ---------- deleting ---------- */
 
 export async function deleteMessage(messageId: string) {
-  await deleteMessageAction(token(), messageId);
+  const row = await deleteMessageAction(token(), messageId);
   links.delete(messageId);
-  await chatStore.refresh().catch(() => {});
+  chatStore.addMessage(row);
 }

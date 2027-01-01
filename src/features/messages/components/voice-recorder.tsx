@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { VOICE_NAME } from "@/features/conversations/format";
+import { cx } from "@/utils/cx";
 
 // mp4 first: every browser plays it, while older iPhones cannot play webm
 const TYPES = ["audio/mp4", "audio/webm"];
@@ -15,17 +16,25 @@ export function VoiceRecorder({
   say: (message: string) => void;
 }) {
   const [seconds, setSeconds] = useState<number | null>(null);
+  // the phone can end a recording itself: a call, or the microphone unplugged
+  const [cutOff, setCutOff] = useState(false);
   const recorder = useRef<MediaRecorder | null>(null);
+  const chunks = useRef<Blob[]>([]);
+  const wanted = useRef(false);
   const refused = useEffectEvent((e: unknown) => {
     const denied = e instanceof DOMException && e.name === "NotAllowedError";
     say(denied ? "Mic ki permission do" : "Mic nahi mila");
     onClose();
   });
-  const finished = useEffectEvent((chunks: Blob[], type: string) => {
+  const finish = () => {
+    const type = recorder.current?.mimeType.split(";")[0] || "audio/webm";
     const ext = type.includes("mp4") ? "m4a" : "webm";
-    onSend(new File(chunks, `${VOICE_NAME}.${ext}`, { type }));
+    onSend(new File(chunks.current, `${VOICE_NAME}.${ext}`, { type }));
     onClose();
-  });
+  };
+  const stopped = useEffectEvent(() =>
+    wanted.current ? finish() : setCutOff(true),
+  );
 
   // unmounting, as when the chat is locked, always turns the microphone off
   useEffect(() => {
@@ -40,10 +49,11 @@ export function VoiceRecorder({
       if (gone) return release();
       const type = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
       const rec = new MediaRecorder(opened, type ? { mimeType: type } : {});
-      const chunks: Blob[] = [];
-      rec.ondataavailable = (e) => chunks.push(e.data);
+      chunks.current = [];
+      rec.ondataavailable = (e) => chunks.current.push(e.data);
       rec.onstop = () => {
-        if (!gone) finished(chunks, rec.mimeType.split(";")[0] || "audio/webm");
+        clearInterval(timer);
+        if (!gone) stopped();
       };
       rec.start();
       recorder.current = rec;
@@ -78,7 +88,10 @@ export function VoiceRecorder({
       <div className="flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-white px-4 text-sm">
         <span
           aria-hidden
-          className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-[#e0243f]"
+          className={cx(
+            "h-2.5 w-2.5 shrink-0 rounded-full",
+            cutOff ? "bg-muted" : "animate-pulse bg-[#e0243f]",
+          )}
         />
         {seconds === null ? (
           <span className="truncate text-muted">Mic khul raha hai...</span>
@@ -87,7 +100,9 @@ export function VoiceRecorder({
             <span data-testid="recorded">
               {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
             </span>
-            <span className="truncate text-muted">Recording...</span>
+            <span className="truncate text-muted">
+              {cutOff ? "Recording ruk gayi" : "Recording..."}
+            </span>
           </>
         )}
       </div>
@@ -95,7 +110,11 @@ export function VoiceRecorder({
         type="button"
         aria-label="Send voice message"
         disabled={!seconds}
-        onClick={() => recorder.current?.stop()}
+        onClick={() => {
+          if (cutOff) return finish();
+          wanted.current = true;
+          recorder.current?.stop();
+        }}
         className="h-11 w-11 shrink-0 rounded-full bg-gradient-to-br from-[#7b46ff] to-[#4b23b5] text-lg text-white disabled:opacity-50"
       >
         ➤

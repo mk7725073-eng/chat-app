@@ -7,6 +7,8 @@ export interface Session {
   sessionId: string;
 }
 
+const REQUEST_MS = 15_000;
+
 let client: SupabaseClient | null = null;
 /* The token stays in memory; the session itself is an httpOnly cookie. */
 let current: Session | null = null;
@@ -15,7 +17,11 @@ export function supabase() {
   client ??= createClient(
     env.NEXT_PUBLIC_SUPABASE_URL,
     env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-    { accessToken: async () => current?.token ?? null },
+    {
+      accessToken: async () => current?.token ?? null,
+      // a request that got lost on the way must not leave a screen waiting
+      db: { timeout: REQUEST_MS },
+    },
   );
   return client;
 }

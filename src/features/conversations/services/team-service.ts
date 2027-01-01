@@ -14,7 +14,8 @@ async function withToken(run: (token: string) => Promise<{ error?: string }>) {
     error: "Nahi ho paya. Dobara try karo.",
   }));
   if (error) throw new Error(error);
-  await chatStore.refresh();
+  // it is done, even if the list cannot be loaded right now
+  await chatStore.refresh().catch(chatStore.catchUp);
 }
 
 export const addMember = (input: { name: string; id: string; code: string }) =>

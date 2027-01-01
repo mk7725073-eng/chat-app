@@ -26,6 +26,8 @@ if (
 let locks = 0;
 
 export class Locked extends Error {}
+/** The server said no; any other error means it could not be asked. */
+export class Refused extends Error {}
 
 /** Ends the server session too, when there is one. */
 async function end(sessionId: string | undefined) {
@@ -38,11 +40,21 @@ async function end(sessionId: string | undefined) {
   });
 }
 
+/** Ends a session that was given up while it was still opening; a newer one stays. */
 async function stopIfLocked(since: number, sessionId: string) {
   if (since === locks) return;
-  await logout();
   await end(sessionId);
   throw new Locked();
+}
+
+/** Clears private data at once; the sign-out request can finish later. */
+async function close() {
+  const old = session();
+  chatStore.stop();
+  // the page lives on, and this list would still name the files that were open
+  performance.clearResourceTimings();
+  await setSession(null);
+  await end(old?.sessionId);
 }
 
 /** Loads the private data for a session the server has just vouched for. */
@@ -50,26 +62,33 @@ async function open(found: Session, since: number) {
   await stopIfLocked(since, found.sessionId);
   sessionStorage.setItem(MARK, found.sessionId);
   await setSession(found);
+  await stopIfLocked(since, found.sessionId);
   try {
     await chatStore.start();
   } catch (e) {
-    await logout();
+    await stopIfLocked(since, found.sessionId);
+    await close();
     throw e;
   }
   await stopIfLocked(since, found.sessionId);
   const me = chatStore.me();
   if (!me?.active) {
-    await logout();
-    throw new Error("invalid");
+    await close();
+    throw new Refused();
   }
   return me;
 }
 
 export async function login(id: string, code: string) {
   const since = locks;
-  const found = await loginAction({ id, code });
-  if (!found) throw new Error("invalid");
-  return open(found, since);
+  try {
+    const found = await loginAction({ id, code });
+    if (!found) throw new Refused();
+    return await open(found, since);
+  } catch (e) {
+    // how a cancelled try ended must not show up in the next one
+    throw since === locks ? e : new Locked();
+  }
 }
 
 /** After a reload: the signed-in member again, or null when a code is needed. */
@@ -89,36 +108,39 @@ export async function resume() {
   return open(found, since);
 }
 
-/** Renews the token and, if it dropped, the live channel. False when the server has ended the session. */
-export async function heartbeat() {
+/**
+ * Renews the token and, if it dropped, the live channel. `cameBack`: the page was
+ * out of sight, so changes may have been missed. False when the server has ended
+ * the session.
+ */
+export async function heartbeat(cameBack: boolean) {
   const now = session();
   if (!now) return true;
   const found = await touchSessionAction(now.sessionId);
   // signed out or in again while the request was on its way
-  if (session() !== now) return true;
+  if (session()?.sessionId !== now.sessionId) return true;
   if (!found) return false;
   await setSession(found);
   chatStore.reconnect();
+  if (cameBack) chatStore.catchUp();
   return true;
 }
 
-/** Clears private data at once; the sign-out request can finish later. */
-export async function logout() {
+/** Signs out, and gives up a sign-in that is still on its way. */
+export function logout() {
   locks++;
-  const old = session();
-  chatStore.stop();
-  // the page lives on, and this list would still name the files that were open
-  performance.clearResourceTimings();
-  await setSession(null);
-  await end(old?.sessionId);
+  return close();
 }
 
 export async function changeCode(code: string, current: string) {
   const since = locks;
   const now = session();
   if (!now) throw new Error("Not signed in");
-  const { error } = await changeCodeAction(now.token, code, current);
+  // a thrown error carries no detail worth showing
+  const { error } = await changeCodeAction(now.token, code, current).catch(
+    () => ({ error: "Save nahi hua. Dobara try karo." }),
+  );
   await stopIfLocked(since, now.sessionId);
   if (error) throw new Error(error);
-  await chatStore.refresh();
+  await chatStore.refresh().catch(chatStore.catchUp);
 }

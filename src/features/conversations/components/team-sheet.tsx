@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { tempCode } from "@/features/auth/schemas/auth";
 import { cx } from "@/utils/cx";
@@ -41,6 +41,11 @@ export function TeamSheet({ say }: { say: (message: string) => void }) {
     resolver: zodResolver(memberSchema),
     defaultValues: { name: "", id: "", code: "" },
   });
+  useEffect(() => {
+    if (!confirming) return;
+    const timer = setTimeout(() => setConfirming(null), 3000);
+    return () => clearTimeout(timer);
+  }, [confirming]);
   if (chatStore.me()?.role !== "admin") return null;
 
   const add = form.handleSubmit(async (v) => {
@@ -55,11 +60,11 @@ export function TeamSheet({ say }: { say: (message: string) => void }) {
       });
     }
   });
-  const reset = async (id: string) => {
+  const reset = async ({ id, active }: User) => {
     if (!tempCode.safeParse(newCode).success) return say("Code kam se kam 6");
     try {
       await resetCode(id, newCode);
-      say(`✅ Naya code: ${newCode}`);
+      say(`✅ ${active ? "" : "Enable ho gaya. "}Naya code: ${newCode}`);
       setEditing(null);
       setNewCode("");
     } catch (e) {
@@ -159,7 +164,7 @@ export function TeamSheet({ say }: { say: (message: string) => void }) {
                         setNewCode("");
                       }}
                     >
-                      Code reset
+                      {u.active ? "Code reset" : "Enable + naya code"}
                     </button>
                     {u.active && (
                       <button
@@ -187,7 +192,7 @@ export function TeamSheet({ say }: { say: (message: string) => void }) {
                       <button
                         type="button"
                         className={mini}
-                        onClick={() => reset(u.id)}
+                        onClick={() => reset(u)}
                       >
                         Save
                       </button>

@@ -4,7 +4,8 @@ import { chatStore } from "./chat-store";
 async function call(fn: string, args: Record<string, unknown>) {
   const { data, error } = await supabase().rpc(fn, args);
   if (error) throw error;
-  await chatStore.refresh();
+  // it is done; if loading it fails now, the live channel brings it later
+  await chatStore.refresh().catch(chatStore.catchUp);
   return data as string;
 }
 

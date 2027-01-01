@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { chatStore } from "@/features/conversations/services/chat-store";
 import { sfx } from "@/features/profile/sound";
-import { sendFile, UploadError } from "./file-service";
+import { postFile, type Stored, UploadError, uploadFile } from "./file-service";
 
 export interface Upload {
   key: string;
@@ -12,6 +12,8 @@ export interface Upload {
   text: string;
   replyTo: string | null;
   shrink: boolean;
+  /** set once the file itself has arrived, so another try only posts it */
+  stored: Stored | null;
   /** 0 to 1 */
   progress: number;
   error: string | null;
@@ -39,15 +41,24 @@ async function run() {
   const mine = { key: next.key, stop: new AbortController() };
   sending = mine;
   try {
-    await sendFile(next, mine.stop.signal, (progress) =>
-      patch(next.key, { progress }),
-    );
-    if (!mine.stop.signal.aborted) sfx("tap");
+    const { signal } = mine.stop;
+    let { stored } = next;
+    if (!stored) {
+      stored = await uploadFile(next, signal, (progress) =>
+        patch(next.key, { progress }),
+      );
+      patch(next.key, { stored });
+    }
+    signal.throwIfAborted();
+    if (!(await postFile(next, stored))) {
+      patch(next.key, { stored: null });
+      throw new Error("Gone");
+    }
+    if (!signal.aborted) sfx("tap");
     drop(next.key);
   } catch (e) {
     if (!mine.stop.signal.aborted)
       patch(next.key, {
-        progress: 0,
         error: e instanceof UploadError ? e.message : "Nahi gaya",
       });
   }
@@ -61,7 +72,11 @@ export function cancelUpload(key: string) {
 }
 
 export function retryUpload(key: string) {
-  patch(key, { error: null });
+  set(
+    uploads.map((u) =>
+      u.key === key ? { ...u, error: null, progress: u.stored ? 1 : 0 } : u,
+    ),
+  );
   run();
 }
 
@@ -73,6 +88,7 @@ export function queueUploads(
     ...items.map((item) => ({
       ...item,
       key: String(nextKey++),
+      stored: null,
       progress: 0,
       error: null,
     })),

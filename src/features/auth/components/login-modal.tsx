@@ -4,7 +4,7 @@ import { Controller, useForm } from "react-hook-form";
 import { sfx } from "@/features/profile/sound";
 import { Dialog, Field, sheetCard } from "@/features/shell/dialog";
 import { loginSchema } from "../schemas/auth";
-import { Locked, login } from "../services/auth-service";
+import { Locked, login, Refused } from "../services/auth-service";
 import { lockout } from "../services/lockout";
 
 /* Looks like a normal game "Cloud Save" sign-in. */
@@ -42,6 +42,9 @@ export function LoginModal({
       onSuccess(me.mustChange);
     } catch (e) {
       if (e instanceof Locked) return;
+      // the code may be right, so it stays in the box and is not counted
+      if (!(e instanceof Refused))
+        return fail("Connection problem. Internet check karke dobara try karo");
       lockout.fail();
       form.setValue("code", "");
       fail("Invalid Player ID or code");
