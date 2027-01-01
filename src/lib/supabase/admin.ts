@@ -5,12 +5,10 @@ import { type SigningKey, signToken, verifyToken } from "@/lib/jwt";
 
 // short lived: the browser renews it while the session is alive
 const TOKEN_SECONDS = 5 * 60;
-/** A session nobody has touched for this long is over (also in is_active()). */
-export const SESSION_IDLE_MS = 6 * 60_000;
 
-export const isLive = (s: { last_seen: string; expires_at: string }) =>
-  Date.parse(s.expires_at) > Date.now() &&
-  Date.now() - Date.parse(s.last_seen) < SESSION_IDLE_MS;
+/** The same rule as in is_active(). */
+export const isLive = (s: { expires_at: string }) =>
+  Date.parse(s.expires_at) > Date.now();
 
 function signingKey(): SigningKey {
   const key = process.env.SUPABASE_JWT_PRIVATE_KEY;
@@ -43,7 +41,7 @@ export async function requireUser(token: string, role?: "admin") {
       .single(),
     admin
       .from("sessions")
-      .select("last_seen, expires_at")
+      .select("expires_at")
       .eq("user_id", claims.sub)
       .eq("id", claims.sid)
       .maybeSingle(),

@@ -8,7 +8,8 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  `img-src 'self' data: blob: https://${supabase}`,
+  `media-src 'self' blob: https://${supabase}`,
   "font-src 'self'",
   `connect-src 'self' https://${supabase} wss://${supabase}`,
   "object-src 'none'",
@@ -23,7 +24,7 @@ const securityHeaders = Object.entries({
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "no-referrer",
-  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+  "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
 }).map(([key, value]) => ({ key, value }));
 
 const nextConfig: NextConfig = {

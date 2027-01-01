@@ -66,6 +66,12 @@ async function refresh() {
       chatId: m.chat_id,
       from: m.sender_id,
       text: m.text,
+      file: m.file_path && {
+        name: m.file_name,
+        type: m.file_type,
+        size: m.file_size,
+      },
+      deleted: m.deleted_at !== null,
       reply: m.reply_to,
       ts: Date.parse(m.created_at),
     });
@@ -114,9 +120,7 @@ function stop() {
   set(EMPTY);
 }
 
-async function start() {
-  stop();
-  await refresh();
+function connect() {
   channel = supabase().channel("chat");
   for (const table of ["profiles", "chats", "chat_members", "messages"]) {
     channel.on(
@@ -131,12 +135,26 @@ async function start() {
   });
 }
 
+async function start() {
+  stop();
+  await refresh();
+  connect();
+}
+
+/** The server closes a channel whose token ran out, as on a sleeping device. */
+function reconnect() {
+  if (channel?.state !== "closed") return;
+  supabase().removeChannel(channel);
+  connect();
+}
+
 const messagesIn = (chatId: string): Message[] => state.messages[chatId] ?? [];
 const user = (id: string) => state.users.find((u) => u.id === id);
 
 export const chatStore = {
   start,
   stop,
+  reconnect,
   refresh,
   subscribe(l: () => void) {
     listeners.add(l);

@@ -12,8 +12,8 @@ import {
 import { loginSchema, ownCode } from "../schemas/auth";
 
 const COOKIE = "pk_s";
-/** Sign in again after this, however busy the session was. */
-const SESSION_MS = 4 * 3600_000;
+/** Sign in again after this. Closing the browser drops the cookie sooner. */
+const SESSION_MS = 30 * 24 * 3600_000;
 
 const hash = (value: string) =>
   createHash("sha256").update(value).digest("base64url");
@@ -64,16 +64,16 @@ export async function loginAction(input: { id: string; code: string }) {
 
 /**
  * Heartbeat, and resume after a reload: a fresh token while the session is alive,
- * else null. Only `active` (the member did something) postpones the idle time-out.
+ * else null.
  */
-export async function touchSessionAction(sessionId: string, active: boolean) {
+export async function touchSessionAction(sessionId: string) {
   const secret = (await cookies()).get(COOKIE)?.value;
   const id = z.uuid().safeParse(sessionId);
   if (!secret || !id.success) return null;
   const admin = adminClient();
   const { data, error } = await admin
     .from("sessions")
-    .select("user_id, last_seen, expires_at")
+    .select("user_id, expires_at")
     .eq("id", id.data)
     .eq("secret_hash", hash(secret))
     .maybeSingle();
@@ -87,11 +87,6 @@ export async function touchSessionAction(sessionId: string, active: boolean) {
     .single();
   if (member.error) throw new Error("Unavailable");
   if (!member.data.active) return null;
-  if (active)
-    await admin
-      .from("sessions")
-      .update({ last_seen: new Date().toISOString() })
-      .eq("id", id.data);
   const userId = data.user_id as string;
   return { userId, sessionId: id.data, token: issueToken(userId, id.data) };
 }

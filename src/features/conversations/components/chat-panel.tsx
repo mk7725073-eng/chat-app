@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ChatWindow } from "@/features/messages/components/chat-window";
 import { markRead } from "@/features/messages/services/message-service";
 import { cx } from "@/utils/cx";
-import { formatTime } from "../format";
+import { formatTime, matches, previewText } from "../format";
 import { chatStore, useChatState } from "../services/chat-store";
 import {
   addMembers,
@@ -72,9 +72,7 @@ export function ChatPanel({
     )
     .flatMap((row) => {
       if (!q || titleOf(row.c).toLowerCase().includes(q)) return [row];
-      const found = chatStore
-        .messages(row.c.id)
-        .findLast((m) => m.text.toLowerCase().includes(q));
+      const found = chatStore.messages(row.c.id).findLast((m) => matches(m, q));
       return found ? [{ ...row, last: found, hit: true }] : [];
     });
 
@@ -240,7 +238,7 @@ export function ChatPanel({
                     <span className="flex items-center justify-between gap-2">
                       <span className="truncate text-[13px] text-muted">
                         {hit && "🔍 "}
-                        {last ? prefix + last.text : "Koi message nahi"}
+                        {last ? prefix + previewText(last) : "Koi message nahi"}
                       </span>
                       {unread > 0 && (
                         <span

@@ -5,14 +5,13 @@ import {
   useChatState,
 } from "@/features/conversations/services/chat-store";
 import { sfx } from "@/features/profile/sound";
-import { Dialog, sheetCard } from "@/features/shell/dialog";
 import { dismissToast } from "@/features/shell/toast";
 import { ChangeCodeModal } from "./components/change-code-modal";
 import { LoginModal } from "./components/login-modal";
 import { heartbeat, Locked, logout, resume } from "./services/auth-service";
-import { useAutoLock } from "./use-auto-lock";
+import { useSessionHeartbeat } from "./use-session-heartbeat";
 
-/** The hidden chat: entry taps, sign-in, panic and auto-lock. */
+/** The hidden chat: entry taps, sign-in and panic. */
 export function usePrivateArea({
   onPanic,
   say,
@@ -71,9 +70,9 @@ export function usePrivateArea({
     if (mustChange) setCodeModal({ forced: true });
   };
 
-  // Esc and the background lock work while a session is still loading too
+  // Esc works while a session is still loading too
   const guarded = session || loginOpen || resuming;
-  const { hidden, warning, stay } = useAutoLock(guarded, panic, heartbeat);
+  const hidden = useSessionHeartbeat(session, panic, heartbeat);
   const sayPrivate = useCallback(
     (message: string) => {
       if (chatStore.myId()) say(message);
@@ -127,19 +126,6 @@ export function usePrivateArea({
           sayPrivate("✅ Code badal gaya");
         }}
       />
-      <Dialog open={session && warning} label="Still there?">
-        <div className={sheetCard}>
-          <h2 className="mb-1 font-game text-2xl font-semibold">
-            ⏳ Still there?
-          </h2>
-          <p className="mb-4 text-xs text-[#5a4a7a]">
-            30 second mein aap sign out ho jaoge.
-          </p>
-          <button type="button" className="btn btn-gold" onClick={stay}>
-            Stay signed in
-          </button>
-        </div>
-      </Dialog>
       {session && (
         <>
           <button

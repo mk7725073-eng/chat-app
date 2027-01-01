@@ -7,9 +7,10 @@
 - Game rules live in pure `logic.ts` / `sim.ts` files with unit tests; progress rules in `features/profile/progress.ts`.
 - Chat data is an in-memory cache (`conversations/services/chat-store.ts`): synchronous reads, writes go to Supabase, realtime events trigger a refetch.
 - Actions that need the secret key are server actions that call `requireUser` first (`lib/supabase/admin.ts`); only `loginAction` runs without it.
-- Sign-in is our own: hashed codes in `credentials`, checked by `check_code`. Each member has one row in `sessions`; the browser holds its secret in an httpOnly cookie, and the server signs 5-minute ES256 tokens (`lib/jwt.ts`) carrying the session id, which `is_active()` checks. Idle time-out 5 minutes (server 6), 4 hours at most.
+- Sign-in is our own: hashed codes in `credentials`, checked by `check_code`. Each member has one row in `sessions`; the browser holds its secret in an httpOnly cookie, and the server signs 5-minute ES256 tokens (`lib/jwt.ts`) carrying the session id, which `is_active()` checks. No idle time-out: a session lasts until sign-out or 30 days, and its cookie goes when the browser closes.
+- Chat files are in the private bucket `chat-files`. The browser has no storage policy and no grant on the file columns of `messages`: `messages/services/file-actions.ts` checks membership, then signs upload and download URLs. Uploads run in `upload-queue.ts`, outside the chat window. Previews and the viewer stay inside the panel, so the game button is never covered.
 - TanStack Query and Zustand are installed but unused.
 
 ## The chat must stay hidden
 
-No visible text, route, title or error outside the private area may mention chat. The entry is 5 taps on the app name; Esc, the floating game button, the lock button and auto-lock all sign out and open Match Blast. Signing out ends the server session; a reload keeps it, and 5 taps reopen the chat without the code.
+No visible text, route, title or error outside the private area may mention chat. The entry is 5 taps on the app name; Esc, the floating game button and the lock button all sign out and open Match Blast. Being idle or in the background does not sign out; the panel is only blurred while the page is hidden. Signing out ends the server session; a reload keeps it, and 5 taps reopen the chat without the code.

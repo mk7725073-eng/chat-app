@@ -16,7 +16,7 @@ Four puzzle games (Next.js), with a private team chat hidden inside (Supabase).
 
 ## Hidden chat
 
-Tap the app name 5 times to sign in. Esc, the floating game button or the lock button closes it at once. It also locks after 3 idle minutes or 20 seconds in the background, and on reload.
+Tap the app name 5 times to sign in. Esc, the floating game button or the lock button closes it at once. Otherwise the sign-in lasts until the browser is closed; after a reload, 5 taps open it again without the code.
 
 ## Supabase MCP (optional)
 

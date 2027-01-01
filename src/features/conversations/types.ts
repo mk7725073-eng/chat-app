@@ -17,12 +17,23 @@ export interface Chat {
   members: Record<string, number>;
 }
 
+export interface FileInfo {
+  name: string;
+  /** MIME type */
+  type: string;
+  size: number;
+}
+
 export interface Message {
   id: string;
   chatId: string;
   /** null for system messages */
   from: string | null;
+  /** may be empty when there is a file */
   text: string;
+  file: FileInfo | null;
+  /** deleted for everyone: only its place in the chat is left */
+  deleted: boolean;
   reply: string | null;
   ts: number;
 }

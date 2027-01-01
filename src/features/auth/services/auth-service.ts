@@ -10,14 +10,15 @@ import {
 /* The session id of this tab. It survives a reload, not a closed tab. */
 const MARK = "pk_tab";
 
-/* Only a reload may resume. A reopened or restored tab brings sessionStorage
-   back with it, so the mark is dropped on any other kind of load. */
+/* Only a reload may resume, by the member or by a browser that dropped the tab
+   from memory in the background. A reopened or restored tab brings sessionStorage
+   back with it too, so the mark is dropped on any other kind of load. */
 const [load] = performance.getEntriesByType("navigation") as [
   PerformanceNavigationTiming?,
 ];
 if (
-  load?.type !== "reload" ||
-  (document as { wasDiscarded?: boolean }).wasDiscarded
+  load?.type !== "reload" &&
+  !(document as { wasDiscarded?: boolean }).wasDiscarded
 )
   sessionStorage.removeItem(MARK);
 
@@ -31,7 +32,10 @@ async function end(sessionId: string | undefined) {
   if (!sessionId) return;
   if (sessionStorage.getItem(MARK) === sessionId)
     sessionStorage.removeItem(MARK);
-  await logoutAction(sessionId);
+  // sessions have no idle time-out, so a sign-out that got lost is sent again
+  await logoutAction(sessionId).catch(() => {
+    setTimeout(end, 10_000, sessionId);
+  });
 }
 
 async function stopIfLocked(since: number, sessionId: string) {
@@ -73,7 +77,7 @@ export async function resume() {
   const mark = sessionStorage.getItem(MARK);
   if (!mark) return null;
   const since = locks;
-  const found = await touchSessionAction(mark, true);
+  const found = await touchSessionAction(mark);
   if (since !== locks) {
     await end(mark);
     throw new Locked();
@@ -85,15 +89,16 @@ export async function resume() {
   return open(found, since);
 }
 
-/** Renews the token. False when the server has ended the session. */
-export async function heartbeat(active: boolean) {
+/** Renews the token and, if it dropped, the live channel. False when the server has ended the session. */
+export async function heartbeat() {
   const now = session();
   if (!now) return true;
-  const found = await touchSessionAction(now.sessionId, active);
+  const found = await touchSessionAction(now.sessionId);
   // signed out or in again while the request was on its way
   if (session() !== now) return true;
   if (!found) return false;
   await setSession(found);
+  chatStore.reconnect();
   return true;
 }
 
@@ -102,6 +107,8 @@ export async function logout() {
   locks++;
   const old = session();
   chatStore.stop();
+  // the page lives on, and this list would still name the files that were open
+  performance.clearResourceTimings();
   await setSession(null);
   await end(old?.sessionId);
 }
