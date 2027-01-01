@@ -140,6 +140,9 @@ test("someone outside a chat gets nothing out of it or into it", async ({
       insert({ chat_id: theirs, sender_id: eve.id, text: "hi" }),
       insert({ ...mine, sender_id: bob.id, text: "as Bob" }),
       insert({ ...mine, text: " " }),
+      // a message that exists, by its id
+      insert({ ...mine, id: secret, text: "taken over" }),
+      insert({ ...mine, text: "backdated", created_at: "2020-01-01" }),
       insert({
         ...mine,
         text: "x",
@@ -159,6 +162,10 @@ test("someone outside a chat gets nothing out of it or into it", async ({
       rest("/rest/v1/sessions?select=*"),
       rest("/rest/v1/credentials?select=*"),
       rest("/rest/v1/rpc/set_code", {
+        method: "POST",
+        body: JSON.stringify({ p_user: anna.id, p_code: "taken-over" }),
+      }),
+      rest("/rest/v1/rpc/change_code", {
         method: "POST",
         body: JSON.stringify({ p_user: anna.id, p_code: "taken-over" }),
       }),

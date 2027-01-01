@@ -14,8 +14,9 @@ import {
 import { chatStore } from "@/features/conversations/services/chat-store";
 import type { Chat, Message } from "@/features/conversations/types";
 import { sfx } from "@/features/profile/sound";
+import { newId } from "@/lib/random";
 import { fileProblem } from "../schemas/attachment";
-import { setDraft } from "../services/drafts";
+import { restoreDraft } from "../services/drafts";
 import { deleteMessage, downloadFile } from "../services/file-service";
 import { markRead, sendMessage } from "../services/message-service";
 import { queueUploads, useUploads } from "../services/upload-queue";
@@ -81,19 +82,18 @@ export function ChatWindow({
     return () => document.removeEventListener("visibilitychange", read);
   }, [open, unread, chat.id]);
 
-  const send = async (text: string) => {
+  const send = async (text: string, id = newId()) => {
     const replyTo = reply;
     setReply(null);
     scroll.toEnd();
     try {
-      await sendMessage(chat.id, text, replyTo?.id);
+      await sendMessage({ id, chatId: chat.id, text, replyTo: replyTo?.id });
       sfx("tap");
     } catch {
       // somebody else may have signed in on this page since
       if (chatStore.myId() !== myId) return;
       say("Message nahi gaya");
-      // back into the box, before anything typed since
-      setDraft(chat.id, (now) => (now.trim() ? `${text}\n${now}` : text));
+      restoreDraft(chat.id, text, id);
       setReply((now) => now ?? replyTo);
     }
   };

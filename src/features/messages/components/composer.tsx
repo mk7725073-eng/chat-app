@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { setDraft, useDraft } from "../services/drafts";
+import { setDraft, takeDraft, useDraft } from "../services/drafts";
 import { AttachMenu } from "./attach-menu";
 import { VoiceRecorder } from "./voice-recorder";
 
@@ -23,7 +23,8 @@ export function Composer({
   /** moves the cursor into the box when a reply is picked */
   replyingTo: string | undefined;
   say: (message: string) => void;
-  onSend: (text: string) => void;
+  /** `sentAs`: the id this same text was already sent with, without success */
+  onSend: (text: string, sentAs?: string) => void;
   onPick: (files: File[], shrink: boolean) => void;
   onVoice: (file: File) => void;
 }) {
@@ -52,9 +53,9 @@ export function Composer({
     if (!value) return;
     if (value.length > MAX_TEXT)
       return say(`Message bahut lamba hai (max ${MAX_TEXT} akshar)`);
-    setDraft(chatId, () => "");
+    const sentAs = takeDraft(chatId);
     setTray(null);
-    onSend(value);
+    onSend(value, sentAs);
   };
 
   return (

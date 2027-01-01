@@ -130,11 +130,9 @@ export async function changeCodeAction(
   const same = await admin.rpc("code_matches", { p_user: id, p_code: next });
   if (same.error) return failed;
   if (same.data) return { error: "Naya code purane se alag rakho" };
-  const saved = await admin.rpc("set_code", { p_user: id, p_code: next });
-  if (saved.error) return failed;
-  const update = await admin
-    .from("profiles")
-    .update({ must_change: false })
-    .eq("id", id);
-  return update.error ? failed : {};
+  const saved = await admin.rpc("change_code", { p_user: id, p_code: next });
+  if (!saved.error) return {};
+  // it may be saved even so, if only the answer got lost
+  const done = await admin.rpc("code_matches", { p_user: id, p_code: next });
+  return done.data ? {} : failed;
 }

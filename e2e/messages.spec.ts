@@ -359,3 +359,44 @@ test("a reply to a message that is not loaded still shows as a reply", async ({
   await app.openChat(bob.name);
   await expect(app.message("jawab")).toContainText("Purana message");
 });
+
+for (const [name, losses] of [
+  ["once, nobody notices", 1],
+  ["twice, sending again does not double it", 2],
+] as const)
+  test(`when the answer to a text gets lost ${name}`, async ({
+    app,
+    page,
+    team,
+  }) => {
+    const [anna, bob] = await team.members("Anna", "Bob");
+    const chat = await team.dm(anna, bob);
+    await app.signIn(anna);
+    await app.openChat(bob.name);
+    let lost = 0;
+    await page.route("**/rest/v1/messages*", async (route) => {
+      if (route.request().method() !== "POST" || lost === losses)
+        return route.fallback();
+      lost++;
+      await route.fetch(); // it does arrive
+      return route.abort();
+    });
+    await app.send("only once");
+    if (losses === 2) {
+      await expect(app.toast).toContainText("nahi gaya");
+      await expect(app.box).toHaveValue("only once");
+      await app.panel
+        .getByRole("button", { name: "Send", exact: true })
+        .click();
+    }
+    await expect(app.box).toHaveValue("");
+    await expect(app.message("only once")).toBeVisible();
+    await page.waitForTimeout(2500);
+    if (losses === 1) await expect(app.toast).not.toContainText("nahi gaya");
+    expect(lost).toBe(losses);
+    await expect(app.message("only once")).toHaveCount(1);
+    expect(await messagesIn(chat)).toHaveLength(1);
+    // the same words typed anew are a new message
+    await app.send("only once");
+    await expect(app.message("only once")).toHaveCount(2);
+  });

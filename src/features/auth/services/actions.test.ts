@@ -16,6 +16,12 @@ vi.mock("next/headers", () => ({
 vi.mock("@/lib/supabase/admin", () => ({
   adminClient: () => ({ rpc, from: () => query }),
   issueToken: () => "token",
+  requireUser: async () => ({
+    admin: { rpc },
+    id: "user-1",
+    uname: "anna",
+    mustChange: true,
+  }),
 }));
 
 beforeEach(() => vi.clearAllMocks());
@@ -52,4 +58,19 @@ it("a sign-out the database did not confirm is an error, so it is sent again", a
   endSession.mockResolvedValue({ data: [{ id: session }], error: null });
   await logoutAction(session);
   expect(dropCookie).toHaveBeenCalledOnce();
+});
+
+it("a code change whose answer got lost is checked before it is called failed", async () => {
+  const { changeCodeAction } = await import("./actions");
+  const change = (arrived: boolean) => {
+    let saved = false;
+    rpc.mockImplementation(async (name: string) => {
+      if (name === "code_matches") return { data: saved, error: null };
+      saved = arrived;
+      return { data: null, error: { code: "", message: "AbortError" } };
+    });
+    return changeCodeAction("token", "my-new-code", "");
+  };
+  expect(await change(true)).toEqual({});
+  expect((await change(false)).error).toContain("Save nahi hua");
 });
