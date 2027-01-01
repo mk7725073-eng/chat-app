@@ -45,3 +45,7 @@ CLAUDE.local.md
 .claude/settings.local.json
 
 !.env.example
+
+# end-to-end tests
+/test-results/
+/playwright-report/

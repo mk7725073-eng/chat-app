@@ -5,14 +5,16 @@ Four puzzle games (Next.js), with a private team chat hidden inside (Supabase).
 ## Setup
 
 1. `npm install`
-2. Copy `.env.example` to `.env.local` and fill in all three values.
+2. Copy `.env.example` to `.env.local` and fill in all values.
 3. Apply `supabase/migrations/` to the Supabase project and turn off public sign-ups.
 4. `SEED_ADMIN_CODE='...' npm run seed` (add `SEED_DEMO=1` for a demo team)
 5. `npm run dev -- -p 3001`
 
 ## Scripts
 
-`dev`, `build`, `lint`, `format`, `typecheck`, `test`, `seed`.
+`dev`, `build`, `lint`, `format`, `typecheck`, `test`, `test:e2e`, `seed`.
+
+`test:e2e` needs `npx playwright install chromium webkit` once. It runs against the Supabase project in `.env.local` with throwaway `zztest-` members, who show up in the team list while it runs.
 
 ## Hidden chat
 

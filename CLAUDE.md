@@ -13,6 +13,7 @@ The app users see is **Puzzle Kingdom**: four browser games with coins, levels a
 - `npm run lint`, `npm run format` (Biome)
 - `npm run seed`: first admin (and demo team) on an empty database; see `scripts/seed.mjs`
 - `npm test`, or one file: `npx vitest run path/to/file.test.ts`
+- `npm run test:e2e`: browser tests (Playwright, `e2e/`) against the real Supabase project; one file: `npm run test:e2e -- auth`
 
 ## Stack
 
@@ -27,3 +28,5 @@ Third-party skills in `.claude/skills/`: `boardui` (BoardUI/boardui 8190cb4) and
 ## Testing
 
 The browser-testing rule in `../CLAUDE.md` applies. Its login-seeding steps and test accounts are for the O2D app, not this one.
+
+There is no separate test database. Test only with members whose Player ID starts with `zztest-`: `e2e/support/team.ts` makes and removes them. Never sign in as, change or delete a real member.
