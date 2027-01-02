@@ -28,7 +28,14 @@ function status(u: User) {
     : ["Active", "bg-[#e3f8ea] text-[#1f8a4a]"];
 }
 
-export function TeamSheet({ say }: { say: (message: string) => void }) {
+export function TeamSheet({
+  say,
+  onData,
+}: {
+  say: (message: string) => void;
+  /** Opens backup, import and reset. */
+  onData: () => void;
+}) {
   const [created, setCreated] = useState<null | {
     name: string;
     id: string;
@@ -204,6 +211,16 @@ export function TeamSheet({ say }: { say: (message: string) => void }) {
           );
         })}
       </div>
+      <button
+        type="button"
+        onClick={onData}
+        className="mt-4 flex w-full items-center gap-3 rounded-[14px] bg-[#f4f0ff] px-3.5 py-3 text-[14.5px] font-semibold text-royal-2"
+      >
+        <span aria-hidden className="text-lg">
+          🗂️
+        </span>
+        Backup, import aur reset
+      </button>
     </>
   );
 }

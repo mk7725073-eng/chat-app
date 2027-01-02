@@ -82,8 +82,8 @@ export function usePrivateArea({
     [say],
   );
 
-  /* disabled by the admin while signed in */
-  const kicked = session && me?.active === false;
+  /* disabled or deleted by the admin while signed in */
+  const kicked = session && !!state.myId && !me?.active;
   useEffect(() => {
     if (kicked) panic();
   }, [kicked, panic]);

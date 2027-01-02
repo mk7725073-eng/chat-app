@@ -196,6 +196,15 @@ export function useFileUrl(messageId: string) {
   };
 }
 
+export function saveAs(file: Blob, name: string) {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 /**
  * Fetched here instead of opening the link: an error cannot take the page away,
  * and a lock in the meantime means nothing is saved over the game.
@@ -207,13 +216,7 @@ export async function downloadFile(messageId: string, name: string) {
   const bytes = await res.arrayBuffer();
   if (!mine || session()?.sessionId !== mine) return;
   // a neutral type, so no browser opens the file as a page of this site
-  const type = "application/octet-stream";
-  const url = URL.createObjectURL(new Blob([bytes], { type }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  saveAs(new Blob([bytes], { type: "application/octet-stream" }), name);
 }
 
 /* ---------- deleting ---------- */

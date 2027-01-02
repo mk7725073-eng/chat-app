@@ -1,7 +1,7 @@
 "use server";
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import {
   adminClient,
@@ -10,6 +10,7 @@ import {
   requireUser,
 } from "@/lib/supabase/admin";
 import { loginSchema, ownCode } from "../schemas/auth";
+import { callerIp, checkCode } from "./check-code";
 
 const COOKIE = "pk_s";
 /** Sign in again after this. Closing the browser drops the cookie sooner. */
@@ -17,26 +18,6 @@ const SESSION_MS = 30 * 24 * 3600_000;
 
 const hash = (value: string) =>
   createHash("sha256").update(value).digest("base64url");
-
-async function callerIp() {
-  // Vercel sets this header itself; elsewhere the per-account limit still holds
-  const forwarded = (await headers()).get("x-forwarded-for");
-  return forwarded?.split(",")[0].trim() || "unknown";
-}
-
-/** The member's id if the code is right. The database counts wrong tries. */
-async function checkCode(uname: string, code: string) {
-  const { data, error } = await adminClient().rpc("check_code", {
-    p_uname: uname,
-    p_code: code,
-    p_ip: await callerIp(),
-  });
-  if (error) {
-    console.error("check_code failed:", error.message);
-    throw new Error("Unavailable");
-  }
-  return data as string | null;
-}
 
 /** Signs in and starts the member's one session, ending any other. Null: wrong ID or code. */
 export async function loginAction(input: { id: string; code: string }) {

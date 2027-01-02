@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DataSheet } from "@/features/backup/components/data-sheet";
 import { ChatWindow } from "@/features/messages/components/chat-window";
 import { markRead } from "@/features/messages/services/message-service";
 import { cx } from "@/utils/cx";
@@ -14,7 +15,7 @@ import { GroupInfoSheet, NewChatSheet, NewGroupSheet } from "./sheets";
 import { TeamSheet } from "./team-sheet";
 
 type Filter = "all" | "unread" | "dm" | "group";
-type Sheet = "new" | "group" | "team" | "info";
+type Sheet = "new" | "group" | "team" | "data" | "info";
 
 const FILTERS: [Filter, string][] = [
   ["all", "All"],
@@ -45,6 +46,7 @@ export function ChatPanel({
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [resetting, setResetting] = useState(false);
   const me = chatStore.me();
   if (!me) return null;
 
@@ -76,14 +78,13 @@ export function ChatPanel({
       return found ? [{ ...row, last: found, hit: true }] : [];
     });
 
-  const sheetTitle =
-    sheet === "new"
-      ? "Nayi chat"
-      : sheet === "group"
-        ? "Naya group"
-        : sheet === "team"
-          ? "Team members"
-          : (chat?.name ?? "");
+  const sheetTitle = {
+    new: "Nayi chat",
+    group: "Naya group",
+    team: "Team members",
+    data: "Backup, import aur reset",
+    info: chat?.name ?? "",
+  };
 
   return (
     <section
@@ -301,13 +302,14 @@ export function ChatPanel({
           <button
             type="button"
             aria-label="Back"
-            onClick={() => setSheet(null)}
-            className="h-[34px] w-[34px] shrink-0 rounded-full bg-white/15 text-lg"
+            disabled={resetting}
+            onClick={() => setSheet(sheet === "data" ? "team" : null)}
+            className="h-[34px] w-[34px] shrink-0 rounded-full bg-white/15 text-lg disabled:opacity-40"
           >
             ←
           </button>
           <b className="truncate text-base font-semibold">
-            {sheet && sheetTitle}
+            {sheet && sheetTitle[sheet]}
           </b>
         </div>
         <div className="mx-auto w-full max-w-[560px] flex-1 overflow-y-auto p-3.5">
@@ -332,7 +334,12 @@ export function ChatPanel({
               }
             />
           )}
-          {sheet === "team" && <TeamSheet say={say} />}
+          {sheet === "team" && (
+            <TeamSheet say={say} onData={() => setSheet("data")} />
+          )}
+          {sheet === "data" && (
+            <DataSheet busy={resetting} onBusy={setResetting} />
+          )}
         </div>
       </div>
     </section>

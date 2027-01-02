@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+/** The private storage bucket. */
+export const FILES_BUCKET = "chat-files";
+
 /** The Supabase plan's own limit per file (free: 50 MB). Raise it with the plan. */
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 

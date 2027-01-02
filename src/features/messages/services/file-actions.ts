@@ -4,13 +4,12 @@ import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { z } from "zod";
 import { adminClient, claimsOf, requireUser } from "@/lib/supabase/admin";
-import { sendFileSchema } from "../schemas/attachment";
+import { FILES_BUCKET, sendFileSchema } from "../schemas/attachment";
 import { removeLeftovers } from "./leftovers";
 
 /* In these actions the first queries start together with the permission check, to
    save round trips. Nothing is written or returned before the check has passed. */
 
-const BUCKET = "chat-files";
 /** How long a link to a file works, for whoever holds it. */
 const URL_SECONDS = 600;
 
@@ -39,14 +38,14 @@ async function requireMember(token: string, chatId: string) {
 /** Where the browser can upload one new file for this chat. */
 export async function createUploadAction(token: string, chatId: string) {
   const folder = `${z.uuid().parse(chatId)}/${claimsOf(token).sub}`;
-  const files = adminClient().storage.from(BUCKET);
+  const files = adminClient().storage.from(FILES_BUCKET);
   const [{ data, error }] = await Promise.all([
     files.createSignedUploadUrl(`${folder}/${randomUUID()}`),
     requireMember(token, chatId),
   ]);
   if (error) throw new Error("Unavailable");
   after(() =>
-    removeLeftovers(adminClient(), BUCKET, folder).catch((e) =>
+    removeLeftovers(adminClient(), FILES_BUCKET, folder).catch((e) =>
       console.error("clean-up failed:", e),
     ),
   );
@@ -71,7 +70,7 @@ export async function sendFileAction(
     throw new Error("Not allowed");
   const admin = adminClient();
   const [stored, id] = await Promise.all([
-    admin.storage.from(BUCKET).info(path),
+    admin.storage.from(FILES_BUCKET).info(path),
     requireMember(token, chatId),
   ]);
   if (stored.error) {
@@ -127,7 +126,7 @@ export async function fileUrlsAction(token: string, messageIds: string[]) {
   ]);
   if (error) throw new Error("Unavailable");
   if (!data.length) return {};
-  const signed = await admin.storage.from(BUCKET).createSignedUrls(
+  const signed = await admin.storage.from(FILES_BUCKET).createSignedUrls(
     data.map((m) => m.file_path as string),
     URL_SECONDS,
   );
@@ -159,7 +158,7 @@ export async function deleteMessageAction(token: string, messageId: string) {
   // the file first: if this fails, the message still knows its path for a retry
   if (found.data.file_path) {
     const removed = await admin.storage
-      .from(BUCKET)
+      .from(FILES_BUCKET)
       .remove([found.data.file_path]);
     if (removed.error) throw new Error("Unavailable");
   }

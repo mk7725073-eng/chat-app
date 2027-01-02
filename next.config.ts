@@ -32,6 +32,8 @@ const nextConfig: NextConfig = {
   // the dev badge would sit on top of the app's own tab bar
   devIndicators: false,
   poweredByHeader: false,
+  // the dev server would print what each action is called with: codes and tokens
+  logging: { serverFunctions: false },
   headers: async () => [{ source: "/:path*", headers: securityHeaders }],
   cacheComponents: true,
   partialPrefetching: true,

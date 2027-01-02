@@ -20,6 +20,10 @@ Four puzzle games (Next.js), with a private team chat hidden inside (Supabase).
 
 Tap the app name 5 times to sign in. Esc, the floating game button or the lock button closes it at once. Otherwise the sign-in lasts until the browser is closed; after a reload, 5 taps open it again without the code.
 
+## Backup and reset
+
+An admin finds "Backup, import aur reset" at the bottom of the team list. A reset deletes every chat, file and member except that admin, after offering a backup, and can add four test members with sample messages. The backup is one `.pkb` file; without its password it cannot be opened. After an import, give each returned member a new code in the team list.
+
 ## Supabase MCP (optional)
 
 `.mcp.json` reads a Supabase access token from the `SUPABASE_TOKEN_AT_CHAT` environment variable. The server is read-only.
