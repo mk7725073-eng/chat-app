@@ -37,16 +37,52 @@ const button = (app: App, name: string | RegExp) =>
   app.panel.getByRole("button", { name });
 const field = (app: App, name: string | RegExp) => app.panel.getByLabel(name);
 
+/** From the chat list: five taps on the title of the team list show the button. */
+async function openData(app: App) {
+  await button(app, "Team").click();
+  await app.panel.getByText("Team members").click({ clickCount: 5 });
+  await button(app, "Backup, import aur reset").click();
+}
+
 /** Signed in as a test admin, on the sheet, with dangerous requests blocked. */
 async function openSheet(app: App, team: Team) {
   const stopped = await block(app.page);
   const admin = await team.member("Anna", { role: "admin" });
   await app.signIn(admin);
-  await button(app, "Team").click();
-  await button(app, "Backup, import aur reset").click();
+  await openData(app);
   await expect(app.panel.getByText(/^Abhi: \d+ members/)).toBeVisible();
   return { stopped, admin };
 }
+
+test("the button for it is hidden until five taps on the title", async ({
+  app,
+  team,
+}) => {
+  const entry = button(app, "Backup, import aur reset");
+  const title = app.panel.getByText("Team members");
+  const back = button(app, /^Back$/);
+  await app.signIn(await team.member("Anna", { role: "admin" }));
+  await button(app, "Team").click();
+  await expect(button(app, "Member banao")).toBeVisible();
+  await expect(entry).toHaveCount(0);
+  await title.click({ clickCount: 4 });
+  await app.page.waitForTimeout(1300);
+  await title.click();
+  await expect(entry).toHaveCount(0);
+
+  await app.page.waitForTimeout(1300);
+  await title.click({ clickCount: 5 });
+  await expect(entry).toBeInViewport();
+  // it stays while going in and back, and is gone after leaving the list
+  await entry.click();
+  await expect(app.panel.getByText(/^Abhi: \d+ members/)).toBeVisible();
+  await back.click();
+  await expect(entry).toBeVisible();
+  await back.click();
+  await button(app, "Team").click();
+  await expect(button(app, "Member banao")).toBeVisible();
+  await expect(entry).toHaveCount(0);
+});
 
 test("a reset asks for a backup first, and a backup needs a password", async ({
   app,
@@ -231,8 +267,7 @@ test("a lock in the middle of a backup stops it", async ({
   let downloads = 0;
   page.on("download", () => downloads++);
   await app.signIn(admin);
-  await button(app, "Team").click();
-  await button(app, "Backup, import aur reset").click();
+  await openData(app);
   await button(app, /Backup lo/).click();
   await field(app, /naya password/).fill(PASSWORD);
   await field(app, "Wahi password dobara").fill(PASSWORD);

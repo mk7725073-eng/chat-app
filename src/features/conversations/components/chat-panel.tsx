@@ -2,6 +2,7 @@ import { useState } from "react";
 import { DataSheet } from "@/features/backup/components/data-sheet";
 import { ChatWindow } from "@/features/messages/components/chat-window";
 import { markRead } from "@/features/messages/services/message-service";
+import { useFiveTaps } from "@/lib/use-five-taps";
 import { cx } from "@/utils/cx";
 import { formatTime, matches, previewText } from "../format";
 import { chatStore, useChatState } from "../services/chat-store";
@@ -47,6 +48,9 @@ export function ChatPanel({
   const [query, setQuery] = useState("");
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [resetting, setResetting] = useState(false);
+  /** Backup, import and reset are in the team list only after 5 taps on its title. */
+  const [dataShown, setDataShown] = useState(false);
+  const titleTap = useFiveTaps(() => setDataShown(!dataShown));
   const me = chatStore.me();
   if (!me) return null;
 
@@ -303,43 +307,57 @@ export function ChatPanel({
             type="button"
             aria-label="Back"
             disabled={resetting}
-            onClick={() => setSheet(sheet === "data" ? "team" : null)}
+            onClick={() => {
+              if (sheet === "data") return setSheet("team");
+              setSheet(null);
+              setDataShown(false);
+            }}
             className="h-[34px] w-[34px] shrink-0 rounded-full bg-white/15 text-lg disabled:opacity-40"
           >
             ←
           </button>
-          <b className="truncate text-base font-semibold">
+          {/* biome-ignore lint/a11y/useKeyWithClickEvents: deliberately not discoverable */}
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: deliberately not discoverable */}
+          <b
+            onClick={sheet === "team" ? titleTap : undefined}
+            className="flex-1 cursor-default select-none truncate py-1 text-base font-semibold"
+          >
             {sheet && sheetTitle[sheet]}
           </b>
         </div>
-        <div className="mx-auto w-full max-w-[560px] flex-1 overflow-y-auto p-3.5">
-          {sheet === "new" && (
-            <NewChatSheet
-              onGroup={() => setSheet("group")}
-              onPick={(id) => guard(openDm(id).then(openChat))}
-            />
-          )}
-          {sheet === "group" && (
-            <NewGroupSheet
-              onCreate={async (name, ids) =>
-                openChat(await createGroup(name, ids))
-              }
-            />
-          )}
-          {sheet === "info" && chat && (
-            <GroupInfoSheet
-              chat={chat}
-              onAdd={(ids) =>
-                guard(addMembers(chat.id, ids).then(() => setSheet(null)))
-              }
-            />
-          )}
-          {sheet === "team" && (
-            <TeamSheet say={say} onData={() => setSheet("data")} />
-          )}
-          {sheet === "data" && (
-            <DataSheet busy={resetting} onBusy={setResetting} />
-          )}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-[560px] p-3.5">
+            {sheet === "new" && (
+              <NewChatSheet
+                onGroup={() => setSheet("group")}
+                onPick={(id) => guard(openDm(id).then(openChat))}
+              />
+            )}
+            {sheet === "group" && (
+              <NewGroupSheet
+                onCreate={async (name, ids) =>
+                  openChat(await createGroup(name, ids))
+                }
+              />
+            )}
+            {sheet === "info" && chat && (
+              <GroupInfoSheet
+                chat={chat}
+                onAdd={(ids) =>
+                  guard(addMembers(chat.id, ids).then(() => setSheet(null)))
+                }
+              />
+            )}
+            {sheet === "team" && (
+              <TeamSheet
+                say={say}
+                onData={dataShown ? () => setSheet("data") : undefined}
+              />
+            )}
+            {sheet === "data" && (
+              <DataSheet busy={resetting} onBusy={setResetting} />
+            )}
+          </div>
         </div>
       </div>
     </section>

@@ -21,6 +21,10 @@ const mini =
   "whitespace-nowrap rounded-[14px] border border-[#d9cffb] bg-[#f6f3ff] px-3 py-[5px] text-xs font-medium text-royal-2";
 const dangerMini = "border-[#ffc2d0] bg-[#fff3f6] text-[#c0123f]";
 
+/** It appears at the top, and the list may be scrolled down. */
+const intoView = (el: HTMLElement | null) =>
+  el?.scrollIntoView({ block: "nearest" });
+
 function status(u: User) {
   if (!u.active) return ["Disabled", "bg-[#ffe3ea] text-[#c0123f]"];
   return u.mustChange
@@ -33,8 +37,8 @@ export function TeamSheet({
   onData,
 }: {
   say: (message: string) => void;
-  /** Opens backup, import and reset. */
-  onData: () => void;
+  /** Opens backup, import and reset; without it there is no button for them. */
+  onData?: () => void;
 }) {
   const [created, setCreated] = useState<null | {
     name: string;
@@ -93,6 +97,19 @@ export function TeamSheet({
   const errors = form.formState.errors;
   return (
     <>
+      {onData && (
+        <button
+          type="button"
+          ref={intoView}
+          onClick={onData}
+          className="mb-3.5 flex w-full scroll-mt-3.5 items-center gap-3 rounded-[14px] bg-[#f4f0ff] px-3.5 py-3 text-[14.5px] font-semibold text-royal-2"
+        >
+          <span aria-hidden className="text-lg">
+            🗂️
+          </span>
+          Backup, import aur reset
+        </button>
+      )}
       <form
         onSubmit={add}
         noValidate
@@ -211,16 +228,6 @@ export function TeamSheet({
           );
         })}
       </div>
-      <button
-        type="button"
-        onClick={onData}
-        className="mt-4 flex w-full items-center gap-3 rounded-[14px] bg-[#f4f0ff] px-3.5 py-3 text-[14.5px] font-semibold text-royal-2"
-      >
-        <span aria-hidden className="text-lg">
-          🗂️
-        </span>
-        Backup, import aur reset
-      </button>
     </>
   );
 }

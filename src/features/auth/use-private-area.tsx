@@ -6,6 +6,7 @@ import {
 } from "@/features/conversations/services/chat-store";
 import { sfx } from "@/features/profile/sound";
 import { dismissToast } from "@/features/shell/toast";
+import { useFiveTaps } from "@/lib/use-five-taps";
 import { ChangeCodeModal } from "./components/change-code-modal";
 import { LoginModal } from "./components/login-modal";
 import { heartbeat, Locked, logout, resume } from "./services/auth-service";
@@ -26,10 +27,6 @@ export function usePrivateArea({
   const [resuming, setResuming] = useState(false);
   const state = useChatState();
   const me = state.users.find((u) => u.id === state.myId);
-  const taps = useRef({
-    n: 0,
-    timer: undefined as ReturnType<typeof setTimeout> | undefined,
-  });
 
   const panic = useCallback(() => {
     logout().catch(() => {});
@@ -42,16 +39,8 @@ export function usePrivateArea({
     onPanic();
   }, [onPanic]);
 
-  /* 5 quick taps on the app name */
-  const brandTap = () => {
-    const t = taps.current;
-    t.n++;
-    clearTimeout(t.timer);
-    t.timer = setTimeout(() => {
-      t.n = 0;
-    }, 1200);
-    if (t.n < 5) return;
-    t.n = 0;
+  /* on the app name */
+  const brandTap = useFiveTaps(() => {
     if (session) return setPanel(true);
     if (resuming) return;
     // after a reload the session may still be alive; otherwise ask for the code
@@ -64,7 +53,7 @@ export function usePrivateArea({
         },
       )
       .finally(() => setResuming(false));
-  };
+  });
   const enter = (mustChange: boolean) => {
     setLoginOpen(false);
     setSession(true);

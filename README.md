@@ -22,7 +22,7 @@ Tap the app name 5 times to sign in. Esc, the floating game button or the lock b
 
 ## Backup and reset
 
-An admin finds "Backup, import aur reset" at the bottom of the team list. A reset deletes every chat, file and member except that admin, after offering a backup, and can add four test members with sample messages. The backup is one `.pkb` file; without its password it cannot be opened. After an import, give each returned member a new code in the team list.
+For backup, import and reset, an admin opens the team list (👥) and taps its title, "Team members", 5 times quickly: the button "Backup, import aur reset" appears at the top, and is hidden again after leaving the list. A reset deletes every chat, file and member except that admin, after offering a backup, and can add four test members with sample messages. The backup is one `.pkb` file; without its password it cannot be opened. After an import, give each returned member a new code in the team list.
 
 ## Supabase MCP (optional)
 
